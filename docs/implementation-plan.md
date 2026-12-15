@@ -1,6 +1,6 @@
 # VectorTrace implementation plan
 
-Reviewed 15 December 2026 at `518b2fc` on `main`. **Changes required before relying on live reports.** The first release should make missing data visible, prevent invalid submissions and stop incomplete reports from looking complete. This plan changes no application behavior.
+Reviewed 15 December 2026 at `518b2fc` on `main`. **Changes required before relying on live reports.** The first release should make missing data visible, prevent invalid submissions and stop incomplete reports from looking complete. The findings below describe the original checkout. See the delivery record for the implemented changes and remaining verification.
 
 ## Delivery order
 
@@ -77,7 +77,21 @@ Ship each numbered change separately. Start with 1, then 2 and 3. Work on 4 inde
 - Measure the landing page before optimizing. The largest client chunk was 1,206.68 kB minified and 387.05 kB gzip. Investigate the shared entry and defer work used only by unopened tabs. Compare transferred bytes and time to interaction under identical conditions. Bundle size alone does not establish a runtime slowdown.
 - Resolve the route Fast Refresh warnings, verify Figtree loading and review Astryx styling findings. Add formatting and Astryx checks to CI. Update setup instructions and claims about supported modes with each change.
 
-## Verification and rollout
+## Delivery record
+
+All seven workstreams have implementation commits on `testing-main`. The checklist above records the original review criteria. The following details qualify the scope of verification.
+
+- The public, dashboard and detail screens share an availability-aware forecast query. Tables use latest observations, while signal labels explicitly describe recent peaks. Legacy stored statistics are flagged through an additive migration.
+- Intake uses per-account, tab-scoped drafts and retry identifiers. Forward validation moves to the relevant step and focuses the error summary. A simulated lost response, reload, duplicate click and retry produced one logical record. The form invalidates cached queries after success.
+- UTC windows and server-side daily aggregates separate year totals from detail pagination. Mock tests exercise tied dates, page caps, filtered alerts, reconnects and CSV values. A disposable PostgreSQL 17 instance verified the four new migrations against a minimal previous schema. This does not replay the entire Supabase history.
+- Docker builds a Node SSR target independently from Workers. Chrome exercised mobile filtering, keyboard input, deep links, history, reload, demo access and configured empty responses through Nginx. The configured test used intercepted requests and dummy settings.
+- The admin console distinguishes missing and stale readings. A unique event key deduplicates the scheduled market alerts. Edge Functions were type checked. Live provider and scheduler execution remain unverified.
+- CI now includes those checks and reports coverage for routes and components. The file-route lint override accounts for TanStack exporting route objects. The Figtree stylesheet returned the requested family. Astryx still flags the external font and native router and Leaflet integration surfaces.
+- In a local Chrome run at 390 × 844 with external requests blocked, deferring workspace dependencies reduced landing resource transfers from 591,584 to 533,940 bytes. The first results appeared at about 256 ms and 232 ms respectively in those individual runs. Timing is indicative only.
+
+Apply migrations before deploying updated functions and web clients. A production rollout, live provider validation and review of experimental accuracy are separate from this source change.
+
+## Original verification and rollout
 
 Local checks used Node 22.23.0 for lint, type checking, coverage and build. Formatting passed. ESLint reported 14 warnings and no errors. All 54 tests in 13 files passed. Line coverage was 53.33% for the configured libraries and hooks, with 2.55% for hooks. The production build passed with chunk and CSS source map warnings. `npx astryx doctor --built .` reported 20 passes, three warnings and zero failures.
 
