@@ -98,3 +98,20 @@ describe("intakeSchema", () => {
     ).toBe(false);
   });
 });
+
+import { DISEASES } from "./diseases";
+import { newIntake } from "./intake-schema";
+it.each(DISEASES)("initializes $slug with no observations", ({ slug }) => {
+  const initial = newIntake(slug);
+  expect(initial.symptoms).toEqual([]);
+  expect(intakeSchema.safeParse(initial).success).toBe(true);
+});
+it("rejects hidden selections and malformed numeric fields", () => {
+  const initial = newIntake("cholera");
+  expect(intakeSchema.safeParse({ ...initial, symptoms: ["myalgia"] }).success).toBe(false);
+  for (const value of ["", " ", "0x10", "1e1", "NaN"])
+    for (const field of ["lat", "lng"])
+      expect(intakeSchema.safeParse({ ...initial, [field]: value }).success).toBe(false);
+  expect(intakeSchema.parse({ ...initial, age: "  " }).age).toBeNull();
+  expect(intakeSchema.parse({ ...initial, lat: "0" }).lat).toBe(0);
+});
