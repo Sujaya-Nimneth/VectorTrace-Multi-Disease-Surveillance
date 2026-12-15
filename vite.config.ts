@@ -29,9 +29,8 @@ export default defineConfig(({ command, mode }) => {
     react(),
   ];
 
-  // Cloudflare Workers is the deploy target — the plugin emits the worker
-  // bundle into dist/server during production builds.
-  if (command === "build") {
+  // Only the dedicated Node target uses dist/client and dist/server.
+  if (command === "build" && mode !== "selfhost") {
     plugins.push(cloudflare({ viteEnvironment: { name: "ssr" } }));
   }
 
