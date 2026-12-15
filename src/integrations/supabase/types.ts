@@ -14,12 +14,13 @@ export type Database = {
           composite_outbreak_risk: number;
           created_at: string;
           disease_slug: string;
-          forecast_cases_14d: number;
-          forecast_cases_7d: number;
-          lag_correlation_r: number;
-          optimal_lead_days: number;
+          forecast_cases_14d: number | null;
+          forecast_cases_7d: number | null;
+          lag_correlation_r: number | null;
+          optimal_lead_days: number | null;
           pharma_basket_zscore: number;
           region: string;
+          source_version: string;
           signal_date: string;
           wiki_attention_zscore: number;
         };
@@ -28,12 +29,13 @@ export type Database = {
           composite_outbreak_risk?: number;
           created_at?: string;
           disease_slug: string;
-          forecast_cases_14d?: number;
-          forecast_cases_7d?: number;
-          lag_correlation_r?: number;
-          optimal_lead_days?: number;
+          forecast_cases_14d?: number | null;
+          forecast_cases_7d?: number | null;
+          lag_correlation_r?: number | null;
+          optimal_lead_days?: number | null;
           pharma_basket_zscore?: number;
           region: string;
+          source_version?: string;
           signal_date: string;
           wiki_attention_zscore?: number;
         };
@@ -42,12 +44,13 @@ export type Database = {
           composite_outbreak_risk?: number;
           created_at?: string;
           disease_slug?: string;
-          forecast_cases_14d?: number;
-          forecast_cases_7d?: number;
-          lag_correlation_r?: number;
-          optimal_lead_days?: number;
+          forecast_cases_14d?: number | null;
+          forecast_cases_7d?: number | null;
+          lag_correlation_r?: number | null;
+          optimal_lead_days?: number | null;
           pharma_basket_zscore?: number;
           region?: string;
+          source_version?: string;
           signal_date?: string;
           wiki_attention_zscore?: number;
         };
@@ -123,6 +126,7 @@ export type Database = {
           id: string;
           level: Database["public"]["Enums"]["alert_level"];
           region: string;
+          event_key: string | null;
           signal_source: string;
           title: string;
         };
@@ -132,6 +136,7 @@ export type Database = {
           id?: string;
           level?: Database["public"]["Enums"]["alert_level"];
           region: string;
+          event_key?: string | null;
           signal_source?: string;
           title: string;
         };
@@ -141,6 +146,7 @@ export type Database = {
           id?: string;
           level?: Database["public"]["Enums"]["alert_level"];
           region?: string;
+          event_key?: string | null;
           signal_source?: string;
           title?: string;
         };
@@ -174,6 +180,7 @@ export type Database = {
           lat: number | null;
           lng: number | null;
           region: string;
+          onset_date: string | null;
           reported_at: string;
           sex: Database["public"]["Enums"]["case_sex"] | null;
           status: Database["public"]["Enums"]["case_status"];
@@ -190,6 +197,7 @@ export type Database = {
           lat?: number | null;
           lng?: number | null;
           region: string;
+          onset_date?: string | null;
           reported_at?: string;
           sex?: Database["public"]["Enums"]["case_sex"] | null;
           status?: Database["public"]["Enums"]["case_status"];
@@ -206,6 +214,7 @@ export type Database = {
           lat?: number | null;
           lng?: number | null;
           region?: string;
+          onset_date?: string | null;
           reported_at?: string;
           sex?: Database["public"]["Enums"]["case_sex"] | null;
           status?: Database["public"]["Enums"]["case_status"];
@@ -447,7 +456,16 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      daily_report_counts: {
+        Row: {
+          date: string;
+          region: string;
+          disease_slug: string;
+          status: Database["public"]["Enums"]["case_status"];
+          total: number;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
       has_role: {

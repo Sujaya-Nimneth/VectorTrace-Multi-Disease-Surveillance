@@ -11,7 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { RefreshCw } from "lucide-react";
 
-import { useInfra } from "@/hooks/use-infra";
+import { useInfra, isSlow, LATENCY_SLO_MS } from "@/hooks/use-infra";
 import { QueryError } from "@/components/QueryError";
 import { LatencyChart, LatencyChartSkeleton } from "@/components/admin/LatencyChart";
 import { SourcesPanel, SourcesPanelSkeleton } from "@/components/admin/SourcesPanel";
@@ -92,20 +92,40 @@ export function AdminConsole() {
             ) : (
               <Grid columns={{ minWidth: 180, max: 4, repeat: "fit" }} gap={5}>
                 <HealthStat
-                  label="Cron success rate"
+                  label="Cron success · 7d (up to 200 runs)"
                   value={data.cron ? `${data.cron.successRate}%` : "—"}
                   subtext={
                     data.cron
                       ? `${data.cron.successCount}/${data.cron.totalCount} runs succeeded`
                       : "No cron history"
                   }
-                  status={!data.cron ? "neutral" : data.cron.lastRunFailed ? "error" : "success"}
+                  status={
+                    !data.cron
+                      ? "neutral"
+                      : data.cron.lastRunFailed
+                        ? "error"
+                        : data.cron.successRate < 100
+                          ? "warning"
+                          : "success"
+                  }
                 />
                 <HealthStat
                   label="DB query latency"
                   value={data.db ? `${data.db.avgLatency}ms` : "—"}
-                  subtext={data.db ? `p95 ${data.db.p95Latency}ms · SLO 220ms` : "No probe data"}
-                  status={!data.db ? "neutral" : data.db.avgLatency > 220 ? "warning" : "success"}
+                  subtext={
+                    data.db?.stale
+                      ? "Stale probe data"
+                      : data.db
+                        ? `p95 ${data.db.p95Latency}ms · SLO ${LATENCY_SLO_MS}ms`
+                        : "No probe data"
+                  }
+                  status={
+                    !data.db || data.db.stale
+                      ? "neutral"
+                      : isSlow(data.db.avgLatency)
+                        ? "warning"
+                        : "success"
+                  }
                 />
                 <HealthStat
                   label="DB pool usage"
@@ -119,14 +139,16 @@ export function AdminConsole() {
                 />
                 <HealthStat
                   label="Active data feeds"
-                  value={`${healthySources}/${totalSources}`}
+                  value={totalSources ? `${healthySources}/${totalSources}` : "Unknown"}
                   subtext="Upstream surveillance sources"
                   status={
-                    healthySources === totalSources
-                      ? "success"
-                      : healthySources === 0
-                        ? "error"
-                        : "warning"
+                    !totalSources
+                      ? "neutral"
+                      : healthySources === totalSources
+                        ? "success"
+                        : healthySources === 0
+                          ? "error"
+                          : "warning"
                   }
                 />
               </Grid>

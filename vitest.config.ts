@@ -10,7 +10,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "html", "lcov"],
       reportsDirectory: "./coverage",
-      include: ["src/lib/**", "src/hooks/**"],
+      include: ["src/lib/**", "src/hooks/**", "src/routes/**", "src/components/**"],
     },
   },
 });

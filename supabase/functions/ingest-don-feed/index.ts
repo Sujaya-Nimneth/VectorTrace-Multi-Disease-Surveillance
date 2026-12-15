@@ -208,10 +208,12 @@ async function normalizeItem(
   };
 }
 
+const databaseClient = (url: string, key: string) => createClient(url, key);
+
 Deno.serve(async (req) => {
   const startedAt = new Date();
   let ingestedCount = 0;
-  let supabase: ReturnType<typeof createClient> | null = null;
+  let supabase: ReturnType<typeof databaseClient> | null = null;
   try {
     if (!(await authorize(req))) {
       return new Response("Unauthorized", { status: 401 });
@@ -224,7 +226,7 @@ Deno.serve(async (req) => {
         status: 500,
       });
     }
-    supabase = createClient(supabaseUrl, supabaseKey);
+    supabase = databaseClient(supabaseUrl, supabaseKey);
 
     const firecrawlKey = Deno.env.get("FIRECRAWL_API_KEY");
     if (!firecrawlKey) {
@@ -383,7 +385,8 @@ Deno.serve(async (req) => {
       }));
     if (alerts.length) {
       const { error: alertError } = await supabase.from("hanta_alerts").insert(alerts);
-      if (alertError) console.error("Failed to insert alerts", alertError);
+      if (alertError)
+        throw new Error("Partial write · notification storage failed: " + alertError.message);
     }
 
     try {

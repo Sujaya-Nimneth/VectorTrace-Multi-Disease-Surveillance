@@ -1,5 +1,6 @@
+import { DISEASES } from "./diseases";
 import { describe, expect, it } from "vitest";
-import { intakeSchema, DEFAULT_INTAKE_FORM } from "./intake-schema";
+import { newIntake, intakeSchema, DEFAULT_INTAKE_FORM } from "./intake-schema";
 
 describe("intakeSchema", () => {
   it("accepts the default form", () => {
@@ -97,4 +98,19 @@ describe("intakeSchema", () => {
       intakeSchema.safeParse({ ...DEFAULT_INTAKE_FORM, exposure: "x".repeat(2001) }).success,
     ).toBe(false);
   });
+});
+
+it.each(DISEASES)("initializes $slug with no observations", ({ slug }) => {
+  const initial = newIntake(slug);
+  expect(initial.symptoms).toEqual([]);
+  expect(intakeSchema.safeParse(initial).success).toBe(true);
+});
+it("rejects hidden selections and malformed numeric fields", () => {
+  const initial = newIntake("cholera");
+  expect(intakeSchema.safeParse({ ...initial, symptoms: ["myalgia"] }).success).toBe(false);
+  for (const value of ["", " ", "0x10", "1e1", "NaN"])
+    for (const field of ["lat", "lng"])
+      expect(intakeSchema.safeParse({ ...initial, [field]: value }).success).toBe(false);
+  expect(intakeSchema.parse({ ...initial, age: "  " }).age).toBeNull();
+  expect(intakeSchema.parse({ ...initial, lat: "0" }).lat).toBe(0);
 });

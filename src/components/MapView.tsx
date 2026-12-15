@@ -32,11 +32,11 @@ import { Center } from "@astryxdesign/core/Center";
 import { Spinner } from "@astryxdesign/core/Spinner";
 
 import { useCases, useRodents } from "@/hooks/use-surveillance";
-import { useDiseaseFilter } from "@/hooks/use-disease-filter";
+import { parseDisease, useDiseaseFilter } from "@/hooks/use-disease-filter";
 import { useNow } from "@/hooks/use-now";
 import { getDiseaseProfile, type SentinelType } from "@/lib/diseases";
 import { REGIONS, type Case, type RodentSite } from "@/lib/mock-data";
-import { DAY_MS } from "@/lib/time";
+import { inReportWindow } from "@/lib/time";
 import { getMapTileConfig } from "@/lib/map-config";
 import { isPlottable } from "@/lib/geo";
 import { QueryError } from "@/components/QueryError";
@@ -71,16 +71,16 @@ function createSentinelIcon(shapeSvg: string) {
 
 const SENTINEL_ICONS: Record<SentinelType, L.DivIcon> = {
   rodent_trap: createSentinelIcon(
-    `<polygon points="10,2 18,16 2,16" fill="#0d9488" stroke="#f8fafc" stroke-width="1.5"/>`,
+    `<polygon points="10,2 18,16 2,16" fill="var(--color-data-teal-4)" stroke="var(--color-background-card)" stroke-width="1.5"/>`,
   ),
   mosquito_ovitrap: createSentinelIcon(
-    `<rect x="4" y="4" width="12" height="12" rx="2" fill="#0284c7" stroke="#f8fafc" stroke-width="1.5"/>`,
+    `<rect x="4" y="4" width="12" height="12" rx="2" fill="var(--color-data-blue-4)" stroke="var(--color-background-card)" stroke-width="1.5"/>`,
   ),
   avian_sentinel: createSentinelIcon(
-    `<polygon points="10,2 18,10 10,18 2,10" fill="#d97706" stroke="#f8fafc" stroke-width="1.5"/>`,
+    `<polygon points="10,2 18,10 10,18 2,10" fill="var(--color-data-orange-4)" stroke="var(--color-background-card)" stroke-width="1.5"/>`,
   ),
   wastewater_node: createSentinelIcon(
-    `<polygon points="10,2 17,6 17,14 10,18 3,14 3,6" fill="#7c3aed" stroke="#f8fafc" stroke-width="1.5"/>`,
+    `<polygon points="10,2 17,6 17,14 10,18 3,14 3,6" fill="var(--color-data-purple-4)" stroke="var(--color-background-card)" stroke-width="1.5"/>`,
   ),
 };
 
@@ -92,11 +92,16 @@ function HeatLayer({ points }: { points: [number, number, number][] }) {
     const Lheat = L as LeafletWithHeat;
     if (!Lheat.heatLayer) return;
     if (!layerRef.current) {
+      const colors = getComputedStyle(map.getContainer());
       layerRef.current = Lheat.heatLayer(points, {
         radius: 28,
         blur: 20,
         maxZoom: 11,
-        gradient: { 0.2: "#0d9488", 0.55: "#f59e0b", 0.9: "#dc2626" },
+        gradient: {
+          0.2: colors.getPropertyValue("--color-data-teal-4").trim(),
+          0.55: colors.getPropertyValue("--color-data-orange-4").trim(),
+          0.9: colors.getPropertyValue("--color-data-red-4").trim(),
+        },
       }).addTo(map);
     } else {
       layerRef.current.setLatLngs(points);
@@ -158,14 +163,18 @@ const CaseDot = memo(function CaseDot({
   onSelect: (c: Case) => void;
 }) {
   const fillColor =
-    c.status === "Confirmed" ? "#dc2626" : c.status === "Suspected" ? "#d97706" : "#2563eb";
+    c.status === "Confirmed"
+      ? "var(--color-data-red-4)"
+      : c.status === "Suspected"
+        ? "var(--color-data-orange-4)"
+        : "var(--color-data-blue-4)";
 
   return (
     <CircleMarker
       center={[c.lat, c.lng]}
       radius={isSelected ? 8 : 6}
       pathOptions={{
-        color: isSelected ? "#ffffff" : "#f8fafc",
+        color: isSelected ? "var(--color-text-primary)" : "var(--color-background-card)",
         weight: isSelected ? 2.5 : 1.5,
         fillColor,
         fillOpacity: 0.9,
@@ -248,24 +257,22 @@ export function MapView() {
     [rodents, search.site],
   );
 
-  const cutoff = now - days * DAY_MS;
-
   const visibleCases = useMemo(() => {
     return cases.filter((c): c is PlottedCase => {
       if (!isPlottable(c)) return false;
-      if (+new Date(c.date) < cutoff) return false;
+      if (!inReportWindow(c.date, days, now)) return false;
       if (selectedRegion !== "all" && c.region !== selectedRegion) return false;
       return true;
     });
-  }, [cases, cutoff, selectedRegion]);
+  }, [cases, days, now, selectedRegion]);
 
   const visibleRodents = useMemo(() => {
     return rodents.filter((r) => {
-      if (!isPlottable(r)) return false;
+      if (!isPlottable(r) || !inReportWindow(r.date, days, now)) return false;
       if (selectedRegion !== "all" && r.region !== selectedRegion) return false;
       return true;
     });
-  }, [rodents, selectedRegion]);
+  }, [rodents, selectedRegion, days, now]);
 
   const heatPoints = useMemo<[number, number, number][]>(() => {
     const casePts: [number, number, number][] = visibleCases.map((c) => [
@@ -286,11 +293,15 @@ export function MapView() {
       setLastViewedCase(c);
       void navigate({
         to: "/map",
-        search: { case: c.id, region: selectedRegion !== "all" ? selectedRegion : undefined },
+        search: {
+          disease: parseDisease(disease),
+          case: c.id,
+          region: selectedRegion !== "all" ? selectedRegion : undefined,
+        },
         replace: true,
       });
     },
-    [navigate, selectedRegion],
+    [navigate, selectedRegion, disease],
   );
 
   const handleDrawerOpenChange = useCallback(
@@ -299,23 +310,26 @@ export function MapView() {
         setLastViewedCase(urlCase);
         void navigate({
           to: "/map",
-          search: selectedRegion !== "all" ? { region: selectedRegion } : {},
+          search: {
+            disease: parseDisease(disease),
+            region: selectedRegion === "all" ? undefined : selectedRegion,
+          },
           replace: true,
         });
       }
     },
-    [navigate, urlCase, selectedRegion],
+    [navigate, urlCase, selectedRegion, disease],
   );
 
   const handleRegionChange = useCallback(
     (region: string) => {
       void navigate({
         to: "/map",
-        search: region === "all" ? {} : { region },
+        search: { disease: parseDisease(disease), region: region === "all" ? undefined : region },
         replace: true,
       });
     },
-    [navigate],
+    [navigate, disease],
   );
 
   const selectedProfile = selectedCase ? getDiseaseProfile(selectedCase.diseaseSlug) : null;
@@ -326,7 +340,7 @@ export function MapView() {
     const lat = selectedCase.lat;
     const lng = selectedCase.lng;
     const radiusKm = getDiseaseProfile(selectedCase.diseaseSlug).proximityRadiusKm;
-    return rodents
+    return visibleRodents
       .filter(isPlottable)
       .map((site) => ({
         site,
@@ -334,7 +348,7 @@ export function MapView() {
       }))
       .filter((entry) => entry.distanceKm <= radiusKm)
       .sort((a, b) => a.distanceKm - b.distanceKm);
-  }, [selectedCase, rodents]);
+  }, [selectedCase, visibleRodents]);
 
   const showCases = activeLayers.includes("cases");
   const showRodents = activeLayers.includes("rodents");
@@ -367,9 +381,13 @@ export function MapView() {
           paddingBlock={2}
         >
           <HStack gap={3} align="center" wrap="wrap">
-            <Heading level={1}>Geospatial Tracker</Heading>
+            <Heading level={1}>
+              {disease === "all"
+                ? "Geospatial Tracker"
+                : getDiseaseProfile(disease).shortName + " map"}
+            </Heading>
             <SegmentedControl
-              label="Date window"
+              label="Date window (UTC)"
               size="sm"
               value={String(days)}
               onChange={(v) => setDays(Number(v) as 7 | 30 | 90)}
@@ -461,10 +479,10 @@ export function MapView() {
                   center={[selectedCase.lat, selectedCase.lng]}
                   radius={proximityKm * 1000}
                   pathOptions={{
-                    color: selectedProfile?.chartColor ?? "#0d9488",
+                    color: selectedProfile?.chartColor ?? "var(--color-data-teal-4)",
                     weight: 1.5,
                     dashArray: "4 4",
-                    fillColor: selectedProfile?.chartColor ?? "#0d9488",
+                    fillColor: selectedProfile?.chartColor ?? "var(--color-data-teal-4)",
                     fillOpacity: 0.08,
                   }}
                 />
@@ -525,7 +543,7 @@ export function MapView() {
           <VStack gap={4}>
             <DrawerHeader
               title={selectedCase.id}
-              subtitle={`${selectedCase.region} · Onset ${selectedCase.date}`}
+              subtitle={`${selectedCase.region} · Reported ${selectedCase.date}`}
               onOpenChange={handleDrawerOpenChange}
               hasDivider
             />
@@ -539,7 +557,7 @@ export function MapView() {
             <MetadataList columns={2} title="Patient & exposure">
               <MetadataListItem label="Pathogen">{selectedProfile.name}</MetadataListItem>
               <MetadataListItem label="Syndrome">{selectedCase.syndrome}</MetadataListItem>
-              <MetadataListItem label="Onset date">{selectedCase.date}</MetadataListItem>
+              <MetadataListItem label="Report date (UTC)">{selectedCase.date}</MetadataListItem>
               <MetadataListItem label="Age / Sex">
                 {selectedCase.age != null ? `${selectedCase.age}y` : "Unknown"} ·{" "}
                 {selectedCase.sex ?? "—"}
@@ -570,8 +588,8 @@ export function MapView() {
                 <VStack gap={2}>
                   <Banner
                     status="warning"
-                    title={`${nearbyRodents.length} positive ${selectedProfile.sentinelSingular.toLowerCase()}(s) within ${proximityKm} km`}
-                    description={`Coordinates intersect active ${selectedProfile.shortName} (${selectedProfile.category}) monitoring radius.`}
+                    title={`${nearbyRodents.length} nearby sites within ${proximityKm} km`}
+                    description="Includes visible sites regardless of test results."
                   />
                   <List edge="outset" density="compact">
                     {nearbyRodents.map(({ site, distanceKm }) => (
@@ -593,7 +611,7 @@ export function MapView() {
                 <EmptyState
                   isCompact
                   title={`No sentinels within ${proximityKm} km`}
-                  description={`No recorded ${selectedProfile.sentinelLabel.toLowerCase()} fall inside the ${proximityKm} km monitoring radius of this case.`}
+                  description={`No visible sites fall inside the ${proximityKm} km monitoring radius of this case.`}
                 />
               )}
             </VStack>

@@ -234,7 +234,7 @@ export const DISEASE_BY_SLUG: Record<DiseaseSlug, DiseaseProfile> = Object.fromE
 
 export function isDiseaseSlug(value: string | null | undefined): value is DiseaseSlug {
   if (!value) return false;
-  return value in DISEASE_BY_SLUG;
+  return Object.hasOwn(DISEASE_BY_SLUG, value);
 }
 
 export function getDiseaseProfile(slug?: string | null): DiseaseProfile {

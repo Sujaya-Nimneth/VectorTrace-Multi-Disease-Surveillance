@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { LATENCY_SLO_MS } from "@/hooks/use-infra";
 import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -29,7 +30,9 @@ export function LatencyChart({
         <HStack justify="between" align="center" gap={2} wrap="wrap">
           <VStack gap={0.5}>
             <Heading level={2}>Database Query Latency</Heading>
-            <Text type="supporting">Observed probe timings vs 220ms SLO threshold</Text>
+            <Text type="supporting">
+              Observed probe timings vs {LATENCY_SLO_MS}ms SLO threshold
+            </Text>
           </VStack>
           <Text type="supporting" weight="medium" hasTabularNumbers>
             {avgLatency != null ? `Mean ${avgLatency}ms` : "No samples"}
@@ -74,11 +77,11 @@ export function LatencyChart({
                   }}
                 />
                 <ReferenceLine
-                  y={220}
+                  y={LATENCY_SLO_MS}
                   stroke="var(--color-data-orange-4)"
                   strokeDasharray="4 4"
                   label={{
-                    value: "220ms SLO",
+                    value: `${LATENCY_SLO_MS}ms SLO`,
                     position: "insideTopRight",
                     fill: "var(--color-text-secondary)",
                     fontSize: 11,

@@ -61,7 +61,7 @@ export function Step2Clinical({
       <DateInput
         label="Symptom onset date"
         isOptional
-        description="Leave unset to record today's date upon submission."
+        description="Leave blank if unknown. Report time is recorded separately."
         value={onsetDate ? (onsetDate as DateInputProps["value"]) : undefined}
         onChange={(val) => onChange({ onsetDate: val ?? "" })}
       />

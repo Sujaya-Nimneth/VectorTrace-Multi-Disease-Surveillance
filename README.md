@@ -1,13 +1,13 @@
 # VectorTrace — Multi-Disease Surveillance & Bio-Financial Outbreak Predictor
 
-[![CI](https://github.com/Sujaya-Nimneth/VectorTrace-Hantavirus-Surveillance/actions/workflows/deploy.yml/badge.svg)](https://github.com/Sujaya-Nimneth/VectorTrace-Hantavirus-Surveillance/actions/workflows/deploy.yml)
+[![CI](https://github.com/Sujaya-Nimneth/VectorTrace-Multi-Disease-Surveillance/actions/workflows/deploy.yml/badge.svg)](https://github.com/Sujaya-Nimneth/VectorTrace-Multi-Disease-Surveillance/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-22+-339933?logo=node.js&logoColor=white)](.nvmrc)
 <!-- Update the href with your workers.dev account subdomain after the first deploy -->
 
 [![Live Demo](https://img.shields.io/badge/live-demo-ff5722?logo=cloudflareworkers&logoColor=white)](https://vectortrace-hantavirus-surveillance.sujayanimneth.workers.dev)
 
-**VectorTrace** is a real-time multi-pathogen epidemiological surveillance and bio-financial outbreak nowcasting platform. Expanding beyond its Southern Cone Hantavirus roots, VectorTrace tracks six high-consequence pathogens (**Hantavirus**, **Dengue**, **Avian Influenza H5N1**, **Mpox**, **Chikungunya / Zika**, and **Cholera**) and forecasts regional surges using market-neutral abnormal returns and trading-volume anomalies across disease-mapped pharmaceutical, diagnostic, vector-control, and hospital-consumable equities paired with syndromic Wikimedia velocity and climate suitability.
+**VectorTrace** is a real-time multi-pathogen epidemiological surveillance and bio-financial outbreak nowcasting platform. Expanding beyond its Southern Cone Hantavirus roots, VectorTrace tracks six high-consequence pathogens (**Hantavirus**, **Dengue**, **Avian Influenza H5N1**, **Mpox**, **Chikungunya / Zika**, and **Cholera**) and presents experimental estimates using market-neutral abnormal returns and trading-volume anomalies across disease-mapped pharmaceutical, diagnostic, vector-control, and hospital-consumable equities paired with syndromic Wikimedia velocity and climate suitability.
 
 ### Monitored Pathogens & Bio-Financial Baskets
 
@@ -36,8 +36,8 @@
 
 ## Highlights
 
-- **Public corridor & forecast snapshot** — `/` greets visitors with live corridor incidence metrics, multi-pathogen **Risk forecast** nowcasts (`Corridors` / `Risk forecast` / `Recent cases`), and module status contracts.
-- **Bio-Financial Outbreak Predictor** — `/predictions` computes market-neutral cumulative abnormal returns (`CAR_i,t = r_i,t - [0.65·r_XBI,t + 0.35·r_SPY,t]`), institutional volume Z-scores, Wikimedia syndromic velocity, and Open-Meteo vector suitability — producing composite risk scores (`0–100`) and `+7d` to `+21d` lead-lag cross-correlations per disease basket.
+- **Public corridor & forecast snapshot** — `/` greets visitors with 90-day corridor incidence metrics, multi-pathogen **Risk forecast** nowcasts (`Corridors` / `Risk forecast` / `Recent cases`), and module status contracts.
+- **Experimental Bio-Financial Outbreak Predictor** — `/predictions` computes market-neutral cumulative abnormal returns (`CAR_i,t = r_i,t - [0.65·r_XBI,t + 0.35·r_SPY,t]`), institutional volume Z-scores, Wikimedia syndromic velocity, and Open-Meteo vector suitability — producing composite risk scores (`0–100`) and `+7d` to `+21d` lead-lag cross-correlations per disease basket.
 - **Multi-pathogen dashboard** — `/dashboard` switches seamlessly across any single disease or aggregated all-pathogen mode via the top-bar pathogen selector, plotting multi-pathogen epidemic curves (`7D` / `30D` / `90D`), market-divergence early-warning banners, severity/source-tagged alerts, and sortable incidence tables (`/ 100k`) with CSV export.
 - **Adaptive geospatial tracker** — `/map` plots human cases alongside 4 distinct sentinel site shapes (rodent traps, mosquito ovitraps, avian sentinels, wastewater nodes) and evaluates pathogen-specific Haversine proximity radii (`1.5 km`–`10 km`).
 - **Global command palette & alerts** — `⌘K` / `Ctrl+K` quick jump across pages, pathogens, pharma tickers, corridors, cases, and sentinel sites alongside a live alerts popover and persisted light/dark mode.
@@ -45,7 +45,7 @@
 - **Role-based access** — Supabase Auth with `admin` / `epidemiologist` / `viewer` roles enforced by Postgres RLS (UI route guards are convenience; Postgres RLS is the enforcement layer).
 - **Automated multi-source ingestion** — Edge Functions scrape WHO Disease Outbreak News (`ingest-don-feed`) with a multi-pathogen classifier, fetch Yahoo Finance equity bars + Wikimedia pageviews + Open-Meteo climate signals (`ingest-market-signals`) on a `pg_cron` schedule, and raise divergence/confirmation alerts.
 - **Admin observability console** — `/admin` monitors ingest telemetry, Yahoo Finance / Wikimedia / WHO probe uptimes, database latency against a `220ms` SLO threshold, and live feed logs.
-- **Demo mode** — Without backend credentials (or with `VITE_DEMO_MODE=true`), the app generates deterministic multi-pathogen cases, sentinels, and 90-day equity bar fixtures across every view.
+- **Demo mode** — Without backend credentials (or with `VITE_DEMO_MODE=true`), the app generates deterministic multi-pathogen cases, sentinels, and 90-day equity bar fixtures on public views. Demo screens and downloaded filenames identify sample data. Account actions and submissions require a configured workspace.
 
 ## Architecture
 
@@ -90,7 +90,7 @@
 | Visualization | Recharts (epidemic curves, nowcast trajectory, lead-lag correlogram, SLO), Leaflet + heat         |
 | Backend       | Supabase Postgres with RLS, Edge Functions (Deno), pg_cron                                        |
 | Signals       | Yahoo Finance daily OHLCV, Wikimedia Pageviews API, Open-Meteo weather, WHO DON (Firecrawl)       |
-| Infra         | Cloudflare Workers (wrangler), Docker + Nginx (self-host parity), GitHub Actions                  |
+| Infra         | Cloudflare Workers (cf CLI), Docker + Nginx (self-host parity), GitHub Actions                    |
 
 ## Quick start
 
@@ -108,14 +108,24 @@ To connect a backend, create a `.env` from [`.env.example`](.env.example):
 - `FIRECRAWL_API_KEY` — Edge Function secret (`supabase secrets set`)
 - `VITE_MAP_TILE_URL`, `VITE_MAP_TILE_ATTRIBUTION` — optional basemap provider override
 
+### Report behavior and rollout
+
+- Reports use UTC calendar days. The dashboard and CSV use daily counts from the public projection. The map and recent lists use a separate detail window. Live lists refresh on database changes and every minute while active.
+- An optional onset date is separate from report time for new submissions. Existing dates retain their original meaning, which can include onset dates. Drafts are specific to an account and tab, expire after 24 hours, and clear on successful submission, discard or sign-out. Previous unowned browser drafts are ignored.
+- The client calculates the displayed experimental estimates. Historical stored values with unknown provenance are marked `legacy-unverified`. The live UI omits results with missing required inputs, signal dates older than 72 hours or market dates older than seven days, measured from UTC midnight. It checks for fresh data every five minutes while active. These limits are operational defaults. The forecasts have not been validated for clinical or financial decisions.
+- For an upgrade, apply the four December 15 migrations in order, deploy the updated Edge Functions, then verify a successful refresh before enabling the web release. Until then, affected panels can show unavailable. Use the previous web release if validation fails and preserve the additive schema. See the [implementation record](docs/implementation-plan.md).
+
 ### Quality gates
 
 ```bash
+npm run format:check  # formatting
 npm run lint          # eslint + prettier
 npm run typecheck     # tsc --noEmit
 npm run test          # vitest (unit)
 npm run test:coverage # vitest + v8 coverage report
-npm run build         # production build
+npm run build         # Cloudflare production build
+npx astryx doctor --built .
+sh scripts/test-migrations.sh  # disposable Docker database
 ```
 
 ## Supabase setup
@@ -183,7 +193,9 @@ default to `viewer`.
 
 Security posture: RLS on every table with `WITH CHECK` clauses, check constraints on coordinates/age/positivity, Vault-backed scheduler credentials verified by a service-role-only RPC, query-cache wipe on sign-out, and CSP + HSTS security headers on Workers and Nginx. See [SECURITY.md](SECURITY.md).
 
-## Docker (optional self-host parity)
+## Docker (optional self-hosting)
+
+The Node server uses `npm run build:selfhost` and serves SSR and static assets behind Nginx. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` before building for configured mode. Omit them or use `VITE_DEMO_MODE=true` for sample data. Rebuild after changing these public settings. Keep server secrets out of build arguments. Set `WEB_PORT` to change the default port 80.
 
 ```bash
 docker compose up --build          # web + nginx
@@ -192,7 +204,9 @@ docker compose --profile scheduler up   # opt-in Docker scheduler (pg_cron is th
 
 ## CI/CD
 
-GitHub Actions runs lint, typecheck, tests with coverage, and a build on every PR and push. **Cloudflare Workers Builds** owns production deployment from `main` with the deploy command `npx cf deploy`, so no Cloudflare credentials are stored in GitHub. Configure production environment variables in Cloudflare and optional build-time `VITE_*` values in GitHub.
+GitHub Actions checks formatting, lint, types, tests with coverage, Worker output, Astryx, Edge Function types, migration contracts and Docker browser smoke tests on pull requests and pushes to main. **Cloudflare Workers Builds** owns production deployment from `main` with the deploy command `npx cf deploy`, so no Cloudflare credentials are stored in GitHub. Under **Settings → Builds → Previews Base**, use `npm run build` followed by `npx cf previews deploy`. For existing previews, select the branch (for example, `testing-main`) in the environment selector and verify **Settings → Builds → Preview command** separately. Existing branches can retain their previous command after the base changes. The build writes `.cloudflare/output`, which `wrangler preview` rejects.
+
+Configure production environment variables in Cloudflare and optional build-time `VITE_*` values in GitHub.
 
 ## Roadmap
 

@@ -10,6 +10,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { clearDraft } from "@/lib/draft-storage";
 import { isDemoMode } from "@/lib/demo-mode";
 
 type AuthCtx = {
@@ -33,7 +34,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isDemoMode()) return;
+    let previous: string | undefined;
     const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => {
+      if (previous && previous !== s?.user.id) {
+        clearDraft(previous);
+        queryClient.clear();
+      }
+      previous = s?.user.id;
       setSession(s);
     });
     supabase.auth.getSession().then(({ data }) => {
@@ -41,17 +48,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
     return () => sub.subscription.unsubscribe();
-  }, []);
+  }, [queryClient]);
 
   // Clearing the query cache on sign-out prevents the next user on a shared
   // machine from seeing cached roles and surveillance data from this session.
   const signOut = useCallback(async () => {
     if (!isDemoMode()) {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      if (session) clearDraft(session.user.id);
     }
     setSession(null);
     queryClient.removeQueries();
-  }, [queryClient]);
+  }, [queryClient, session]);
 
   const value = useMemo<AuthCtx>(
     () => ({ session, user: session?.user ?? null, loading, signOut }),

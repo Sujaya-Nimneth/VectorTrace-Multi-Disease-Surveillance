@@ -1,15 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import { formatClock, DAY_MS } from "@/lib/time";
+import { formatClock, DAY_MS, MINUTE_MS } from "@/lib/time";
 
+export const LATENCY_SLO_MS = 220;
+export const isSlow = (ms: number) => ms > LATENCY_SLO_MS;
+export function isStale(iso: string, maxAge = 15 * MINUTE_MS, now = Date.now()) {
+  const age = now - Date.parse(iso);
+  return !Number.isFinite(age) || age < 0 || age > maxAge;
+}
 type IngestRun = Tables<"infra_ingest_runs">;
 type ApiUptime = Tables<"infra_api_uptime">;
 type DbMetricRow = Tables<"infra_db_metrics">;
 
 export type SourceStatus = {
   src: string;
-  status: "ok" | "warn" | "down";
+  status: "ok" | "warn" | "down" | "stale";
   lastCheckedAt: string | null;
   latencyMs: number | null;
   recordsIngested: number | null;
@@ -33,6 +39,7 @@ export type InfraSnapshot = {
   sources: SourceStatus[];
   latencySeries: { t: string; ms: number }[];
   db: {
+    stale: boolean;
     avgLatency: number;
     p95Latency: number;
     poolUsed: number | null;
@@ -44,7 +51,7 @@ export type InfraSnapshot = {
 };
 
 async function fetchInfra(): Promise<InfraSnapshot> {
-  const since = new Date(Date.now() - 24 * DAY_MS).toISOString();
+  const since = new Date(Date.now() - 7 * DAY_MS).toISOString();
   const [runsRes, apiRes, dbRes] = await Promise.all([
     supabase
       .from("infra_ingest_runs")
@@ -107,7 +114,7 @@ async function fetchInfra(): Promise<InfraSnapshot> {
     const lastSuccess = runs.find((x) => x.source === r.source && x.status === "success");
     sources.push({
       src: r.source,
-      status: r.status === "failed" ? "warn" : "ok",
+      status: isStale(r.started_at, 1.5 * DAY_MS) ? "stale" : r.status === "failed" ? "warn" : "ok",
       lastCheckedAt: r.started_at,
       latencyMs: null,
       recordsIngested: lastSuccess?.records_ingested ?? null,
@@ -121,7 +128,7 @@ async function fetchInfra(): Promise<InfraSnapshot> {
     if (seenSource.has(row.service)) continue;
     sources.push({
       src: row.service,
-      status: row.status,
+      status: isStale(row.checked_at) ? "stale" : row.status,
       lastCheckedAt: row.checked_at,
       latencyMs: row.latency_ms,
       recordsIngested: null,
@@ -140,10 +147,11 @@ async function fetchInfra(): Promise<InfraSnapshot> {
   if (dbRows.length) {
     const values = dbRows.map((r) => r.latency_ms).sort((a, b) => a - b);
     const avg = Math.round(values.reduce((sum, v) => sum + v, 0) / values.length);
-    const p95Index = Math.max(0, Math.floor(values.length * 0.95) - 1);
+    const p95Index = Math.max(0, Math.ceil(values.length * 0.95) - 1);
     const latest = dbRows[0];
 
     db = {
+      stale: isStale(latest.checked_at),
       avgLatency: avg,
       p95Latency: values[p95Index],
       poolUsed: latest.pool_used,
@@ -169,7 +177,7 @@ async function fetchInfra(): Promise<InfraSnapshot> {
           : "n/a";
       logs.push({
         ts: formatClock(r.checked_at),
-        lvl: r.latency_ms > 250 ? "WARN" : "OK",
+        lvl: isSlow(r.latency_ms) ? "WARN" : "OK",
         msg: `db.metrics · latency=${r.latency_ms}ms pool=${pool}`,
       });
     }

@@ -1,3 +1,4 @@
+import { utcDay } from "./time";
 import type { Case } from "@/lib/mock-data";
 
 export type BucketRow = {
@@ -6,12 +7,12 @@ export type BucketRow = {
   [series: string]: string | number | undefined;
 };
 
-export const DAY_MS = 86_400_000;
+export { DAY_MS } from "./time";
 
 const bucketKey = (now: Date, offsetDays: number): string => {
   const d = new Date(now);
-  d.setDate(d.getDate() - offsetDays);
-  return `${d.getMonth() + 1}/${d.getDate()}`;
+  d.setUTCDate(d.getUTCDate() - offsetDays);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 };
 
 /**
@@ -41,7 +42,8 @@ export function buildGroupedCurveBuckets<T extends Pick<Case, "date">>(
 
   for (const c of cases) {
     const cd = new Date(c.date);
-    const ageDays = Math.floor((+now - +cd) / DAY_MS);
+    if (+cd > +now || !Number.isFinite(+cd)) continue;
+    const ageDays = utcDay(+now) - utcDay(+cd);
     if (ageDays < 0 || ageDays > maxOffset) continue;
     const bucketOffset = Math.floor(ageDays / step) * step;
     const row = buckets[bucketKey(now, bucketOffset)];

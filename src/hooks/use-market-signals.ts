@@ -1,3 +1,7 @@
+import { readPages, sinceDays } from "@/lib/pages";
+import { REGIONS } from "@/lib/mock-data";
+import { useNow } from "./use-now";
+import { withinWindow } from "@/lib/time";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,9 +11,7 @@ import {
   DISEASES,
   DISEASE_TICKER_MAPPINGS,
   PHARMA_TICKER_BY_SYMBOL,
-  getTickersForDisease,
   isDiseaseSlug,
-  type DiseaseProfile,
   type DiseaseSlug,
   type SectorRole,
 } from "@/lib/diseases";
@@ -20,12 +22,7 @@ import type {
   MarketDailyBar,
   TickerSignalSummary,
 } from "@/lib/mock-data";
-import {
-  MOCK_CLIMATE_SCORES,
-  MOCK_MARKET_BARS,
-  MOCK_MARKET_DATES,
-  MOCK_WIKI_ATTENTION_Z,
-} from "@/lib/mock-market";
+import { MOCK_CLIMATE_SCORES, MOCK_MARKET_BARS, MOCK_WIKI_ATTENTION_Z } from "@/lib/mock-market";
 import { useCases } from "@/hooks/use-surveillance";
 
 type DbMarketBar = Tables<"market_daily_bars">;
@@ -45,40 +42,51 @@ const mapMarketBar = (r: DbMarketBar): MarketDailyBar => ({
 });
 
 const mapNowcast = (r: DbNowcastSignal): DiseaseNowcastSignal => ({
-  diseaseSlug: isDiseaseSlug(r.disease_slug) ? r.disease_slug : "hantavirus",
+  diseaseSlug: r.disease_slug as DiseaseSlug,
   region: r.region,
   signalDate: r.signal_date,
   pharmaBasketZScore: Number(r.pharma_basket_zscore),
   wikiAttentionZScore: Number(r.wiki_attention_zscore),
   climateSuitabilityScore: Number(r.climate_suitability_score),
   compositeOutbreakRisk: Number(r.composite_outbreak_risk),
-  optimalLeadDays: Number(r.optimal_lead_days),
-  lagCorrelationR: Number(r.lag_correlation_r),
-  forecastCases7d: Number(r.forecast_cases_7d),
-  forecastCases14d: Number(r.forecast_cases_14d),
 });
 
 async function fetchMarketBars(): Promise<MarketDailyBar[]> {
   if (isDemoMode()) return MOCK_MARKET_BARS;
-  const { data, error } = await supabase
-    .from("market_daily_bars")
-    .select("*")
-    .order("trade_date", { ascending: true })
-    .limit(2500);
-  if (error) throw new Error(`Failed to load market bars: ${error.message}`);
-  const rows = (data as DbMarketBar[]).map(mapMarketBar);
-  return rows.length > 0 ? rows : MOCK_MARKET_BARS;
+  const since = sinceDays(140);
+  const rows = await readPages<DbMarketBar>(
+    (from, to) =>
+      supabase
+        .from("market_daily_bars")
+        .select("*", { count: "exact" })
+        .gte("trade_date", since)
+        .order("trade_date", { ascending: false })
+        .order("ticker")
+        .range(from, to),
+    (r) => r.ticker + ":" + r.trade_date,
+  );
+  return rows.reverse().map(mapMarketBar);
 }
 
 async function fetchStoredNowcasts(): Promise<DiseaseNowcastSignal[]> {
   if (isDemoMode()) return [];
-  const { data, error } = await supabase
-    .from("disease_nowcast_signals")
-    .select("*")
-    .order("signal_date", { ascending: false })
-    .limit(300);
-  if (error) throw new Error(`Failed to load nowcast signals: ${error.message}`);
-  return (data as DbNowcastSignal[]).map(mapNowcast);
+  const since = sinceDays(3);
+  const rows = await readPages<DbNowcastSignal>(
+    (from, to) =>
+      supabase
+        .from("disease_nowcast_signals")
+        .select("*", { count: "exact" })
+        .eq("source_version", "experimental-v1")
+        .gte("signal_date", since)
+        .order("signal_date", { ascending: false })
+        .order("disease_slug")
+        .order("region")
+        .range(from, to),
+    (r) => JSON.stringify([r.signal_date, r.disease_slug, r.region]),
+  );
+  if (rows.some((row) => !isDiseaseSlug(row.disease_slug)))
+    throw new Error("Unknown signal source.");
+  return rows.map(mapNowcast);
 }
 
 async function fetchBasketMappings() {
@@ -92,14 +100,11 @@ async function fetchBasketMappings() {
     supabase.from("disease_ticker_mappings").select("*"),
     supabase.from("pharma_tickers").select("*"),
   ]);
-  if (mapRes.error || tickRes.error) {
-    return {
-      mappings: DISEASE_TICKER_MAPPINGS,
-      tickers: PHARMA_TICKER_BY_SYMBOL,
-    };
-  }
+  if (mapRes.error || tickRes.error) throw new Error("Unable to load basket configuration.");
+  if (mapRes.data.some((m) => !isDiseaseSlug(m.disease_slug)))
+    throw new Error("Unknown basket configuration.");
   const dbMappings = (mapRes.data as DbMapping[]).map((m) => ({
-    diseaseSlug: isDiseaseSlug(m.disease_slug) ? m.disease_slug : ("hantavirus" as DiseaseSlug),
+    diseaseSlug: m.disease_slug as DiseaseSlug,
     ticker: m.ticker,
     weight: Number(m.weight),
     leadRole: m.lead_role,
@@ -118,8 +123,8 @@ async function fetchBasketMappings() {
     ]),
   );
   return {
-    mappings: dbMappings.length ? dbMappings : DISEASE_TICKER_MAPPINGS,
-    tickers: Object.keys(dbTickers).length ? dbTickers : PHARMA_TICKER_BY_SYMBOL,
+    mappings: dbMappings,
+    tickers: dbTickers,
   };
 }
 
@@ -162,10 +167,9 @@ function computePredictionForDisease(params: {
       (regionFilter === "all" || c.region === regionFilter),
   );
 
-  // Align dates from available market bars (or fallback to demo 90-day calendar)
   const firstMapped = mappings.find((m) => m.diseaseSlug === diseaseSlug);
   const refBars = firstMapped ? (barsByTicker.get(firstMapped.ticker) ?? []) : [];
-  const dates = refBars.length >= 14 ? refBars.map((b) => b.tradeDate) : MOCK_MARKET_DATES;
+  const dates = refBars.map((b) => b.tradeDate);
 
   const dailyCases = buildDailyCaseCounts(diseaseCases, dates);
 
@@ -222,8 +226,8 @@ function computePredictionForDisease(params: {
         rationale: mapping.rationale,
         lastPrice: latest?.closePrice ?? 0,
         return7d: Number(return7d.toFixed(4)),
-        car7d: Number(recentPeakCar.toFixed(4)),
-        volumeZScore: Number(recentPeakVolZ.toFixed(2)),
+        car7d: Number(car7d.toFixed(4)),
+        volumeZScore: Number(volumeZScore.toFixed(2)),
         signalLabel,
       });
     }
@@ -239,10 +243,10 @@ function computePredictionForDisease(params: {
   const storedForDisease = storedSignals.filter(
     (s) => s.diseaseSlug === diseaseSlug && (regionFilter === "all" || s.region === regionFilter),
   );
-  const wikiAttentionZ = storedForDisease.length
-    ? storedForDisease[0].wikiAttentionZScore
-    : MOCK_WIKI_ATTENTION_Z[diseaseSlug];
-  const climateSuitability = storedForDisease.length
+  const wikiAttentionZ = isDemoMode()
+    ? MOCK_WIKI_ATTENTION_Z[diseaseSlug]
+    : storedForDisease[0].wikiAttentionZScore;
+  const climateSuitability = !isDemoMode()
     ? storedForDisease.reduce((acc, s) => acc + s.climateSuitabilityScore, 0) /
       storedForDisease.length
     : MOCK_CLIMATE_SCORES[diseaseSlug];
@@ -264,125 +268,96 @@ function computePredictionForDisease(params: {
   return { nowcast, tickerSummaries };
 }
 
-export function useMarketBars() {
+export function useMarketBars(enabled = true) {
   return useQuery({
     queryKey: ["market_daily_bars"],
     queryFn: fetchMarketBars,
+    enabled,
     staleTime: 120_000,
+    refetchInterval: isDemoMode() ? false : 300_000,
   });
 }
 
-export function useDiseasePrediction(diseaseSlug: DiseaseSlug, regionFilter = "all") {
-  const { allCases, loading: casesLoading, error: casesError, refetch: refetchCases } = useCases();
-  const barsQuery = useMarketBars();
-  const storedQuery = useQuery({
+export function useAllDiseaseNowcasts(enabled = true) {
+  const cases = useCases();
+  const bars = useMarketBars(enabled);
+  const stored = useQuery({
     queryKey: ["disease_nowcast_signals"],
     queryFn: fetchStoredNowcasts,
     staleTime: 120_000,
+    refetchInterval: isDemoMode() ? false : 300_000,
+    enabled,
   });
-  const mappingsQuery = useQuery({
+  const config = useQuery({
     queryKey: ["disease_ticker_mappings"],
     queryFn: fetchBasketMappings,
     staleTime: 300_000,
+    refetchInterval: isDemoMode() ? false : 300_000,
+    enabled,
   });
-
-  const barsByTicker = useMemo(() => {
-    const map = new Map<string, MarketDailyBar[]>();
-    for (const bar of barsQuery.data ?? []) {
-      const arr = map.get(bar.ticker);
-      if (arr) arr.push(bar);
-      else map.set(bar.ticker, [bar]);
+  const loading = cases.loading || bars.isPending || stored.isPending || config.isPending;
+  const error = cases.error || bars.error || stored.error || config.error;
+  const now = useNow();
+  const data = useMemo(() => {
+    if (!enabled || loading || error || !bars.data || !stored.data || !config.data) return [];
+    const barsByTicker = new Map<string, MarketDailyBar[]>();
+    for (const bar of bars.data) {
+      const list = barsByTicker.get(bar.ticker) ?? [];
+      list.push(bar);
+      barsByTicker.set(bar.ticker, list);
     }
-    return map;
-  }, [barsQuery.data]);
-
-  const prediction = useMemo(() => {
-    const mappings = mappingsQuery.data?.mappings ?? DISEASE_TICKER_MAPPINGS;
-    const tickers = mappingsQuery.data?.tickers ?? PHARMA_TICKER_BY_SYMBOL;
-    return computePredictionForDisease({
-      diseaseSlug,
-      cases: allCases,
-      barsByTicker,
-      storedSignals: storedQuery.data ?? [],
-      mappings,
-      tickers,
-      regionFilter,
-    });
-  }, [diseaseSlug, allCases, barsByTicker, storedQuery.data, mappingsQuery.data, regionFilter]);
-
-  return {
-    nowcast: prediction.nowcast,
-    tickerSummaries: prediction.tickerSummaries,
-    loading: casesLoading || barsQuery.isPending,
-    error: casesError || barsQuery.error || storedQuery.error,
-    refetch: () => {
-      void refetchCases();
-      void barsQuery.refetch();
-      void storedQuery.refetch();
-    },
-  };
-}
-
-export type DiseaseRiskOverview = {
-  disease: DiseaseProfile;
-  nowcast: DiseaseNowcastResult;
-  leadTickers: string[];
-};
-
-export function useAllDiseaseNowcasts() {
-  const { allCases, loading: casesLoading, error: casesError, refetch: refetchCases } = useCases();
-  const barsQuery = useMarketBars();
-  const storedQuery = useQuery({
-    queryKey: ["disease_nowcast_signals"],
-    queryFn: fetchStoredNowcasts,
-    staleTime: 120_000,
-  });
-  const mappingsQuery = useQuery({
-    queryKey: ["disease_ticker_mappings"],
-    queryFn: fetchBasketMappings,
-    staleTime: 300_000,
-  });
-
-  const barsByTicker = useMemo(() => {
-    const map = new Map<string, MarketDailyBar[]>();
-    for (const bar of barsByTickerList(barsQuery.data ?? [])) {
-      const arr = map.get(bar.ticker);
-      if (arr) arr.push(bar);
-      else map.set(bar.ticker, [bar]);
-    }
-    return map;
-  }, [barsQuery.data]);
-
-  const summaries = useMemo<DiseaseRiskOverview[]>(() => {
-    const mappings = mappingsQuery.data?.mappings ?? DISEASE_TICKER_MAPPINGS;
-    const tickers = mappingsQuery.data?.tickers ?? PHARMA_TICKER_BY_SYMBOL;
-    return DISEASES.map((disease) => {
-      const { nowcast } = computePredictionForDisease({
-        diseaseSlug: disease.slug,
-        cases: allCases,
-        barsByTicker,
-        storedSignals: storedQuery.data ?? [],
-        mappings,
-        tickers,
+    const { mappings, tickers } = config.data;
+    const result = [];
+    for (const disease of DISEASES) {
+      const basket = mappings.filter((m) => m.diseaseSlug === disease.slug);
+      const signals = stored.data.filter((row) => row.diseaseSlug === disease.slug);
+      const asOf = signals[0]?.signalDate;
+      const latest = signals.filter((row) => row.signalDate === asOf);
+      if (
+        !isDemoMode() &&
+        (!asOf ||
+          !withinWindow(asOf, 3, now) ||
+          !REGIONS.every((r) => latest.some((s) => s.region === r.name)))
+      )
+        continue;
+      if (
+        !basket.length ||
+        !basket.every(({ ticker }) => {
+          const rows = barsByTicker.get(ticker);
+          return (
+            tickers[ticker] &&
+            rows &&
+            rows.length >= 14 &&
+            withinWindow(rows[rows.length - 1].tradeDate, 7, now)
+          );
+        })
+      )
+        continue;
+      result.push({
+        disease,
+        asOf,
+        leadTickers: basket.slice(0, 3).map((m) => m.ticker),
+        ...computePredictionForDisease({
+          diseaseSlug: disease.slug,
+          cases: cases.allCases,
+          barsByTicker,
+          storedSignals: latest,
+          mappings,
+          tickers,
+        }),
       });
-      const leadTickers = getTickersForDisease(disease.slug)
-        .slice(0, 3)
-        .map((m) => m.ticker);
-      return { disease, nowcast, leadTickers };
-    }).sort((a, b) => b.nowcast.compositeOutbreakRisk - a.nowcast.compositeOutbreakRisk);
-  }, [allCases, barsByTicker, storedQuery.data, mappingsQuery.data]);
-
+    }
+    return result.sort((a, b) => b.nowcast.compositeOutbreakRisk - a.nowcast.compositeOutbreakRisk);
+  }, [enabled, loading, error, bars.data, stored.data, config.data, cases.allCases, now]);
   return {
-    data: summaries,
-    loading: casesLoading || barsQuery.isPending,
-    error: casesError || barsQuery.error,
+    data,
+    loading,
+    error,
     refetch: () => {
-      void refetchCases();
-      void barsQuery.refetch();
+      void cases.refetch();
+      void bars.refetch();
+      void stored.refetch();
+      void config.refetch();
     },
   };
-}
-
-function barsByTickerList(bars: MarketDailyBar[]): MarketDailyBar[] {
-  return bars;
 }

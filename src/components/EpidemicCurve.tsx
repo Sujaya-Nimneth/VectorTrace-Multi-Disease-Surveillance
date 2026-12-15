@@ -1,3 +1,4 @@
+import { useNow } from "@/hooks/use-now";
 import { useMemo } from "react";
 import {
   CartesianGrid,
@@ -42,6 +43,7 @@ export function EpidemicCurve({
     [disease],
   );
 
+  const now = useNow();
   const data = useMemo(
     () =>
       groupBy === "pathogen"
@@ -49,13 +51,15 @@ export function EpidemicCurve({
             CASES,
             days,
             activeDiseases.map((d) => d.slug),
+            new Date(now),
           )
         : buildEpidemicCurveBuckets(
             CASES,
             days,
             REGIONS.map((r) => r.name),
+            new Date(now),
           ),
-    [CASES, days, groupBy, activeDiseases],
+    [CASES, days, groupBy, activeDiseases, now],
   );
 
   if (error) {

@@ -75,14 +75,25 @@ const CASES = [
   },
 ];
 
+vi.mock("@/hooks/use-disease-filter", () => ({ useDiseaseFilter: () => ({ disease: "all" }) }));
 vi.mock("@/hooks/use-surveillance", () => ({
-  useCases: () => ({ data: CASES, loading: false, error: null, refetch: vi.fn() }),
+  useReportCounts: () => ({
+    data: CASES.map((c) => ({ ...c, total: 1 })),
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
 }));
 
 vi.mock("@/hooks/use-now", () => ({
   useNow: () => NOW,
 }));
 
+vi.mock("@/lib/csv", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/csv")>()),
+  downloadCsv: vi.fn(),
+}));
+import { downloadCsv } from "@/lib/csv";
 import { RiskTable } from "./RiskTable";
 
 afterEach(cleanup);
@@ -129,8 +140,12 @@ describe("RiskTable", () => {
     expect(tableRows().getByText("Cuyo")).toBeInTheDocument();
   });
 
-  it("exposes a CSV export button", () => {
+  it("exports matching confirmed and total counts", async () => {
     render(<RiskTable />);
-    expect(screen.getByRole("button", { name: /csv/i })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /csv/i }));
+    expect(downloadCsv).toHaveBeenCalledWith(
+      expect.stringContaining("90d"),
+      expect.stringContaining("Pampeana,316940,3,2,"),
+    );
   });
 });

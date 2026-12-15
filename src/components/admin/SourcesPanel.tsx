@@ -13,10 +13,16 @@ import type { SourceStatus } from "@/hooks/use-infra";
 
 export function SourcesPanel({ sources }: { sources: SourceStatus[] }) {
   const hasDown = sources.some((s) => s.status === "down");
-  const hasWarn = sources.some((s) => s.status === "warn");
+  const hasWarn = sources.some((s) => s.status === "warn" || s.status === "stale");
 
-  const badgeLabel = hasDown ? "Degraded" : hasWarn ? "Partial" : "Operational";
-  const badgeColor = hasDown ? "red" : hasWarn ? "orange" : "green";
+  const badgeLabel = !sources.length
+    ? "Unknown"
+    : hasDown
+      ? "Degraded"
+      : hasWarn
+        ? "Partial"
+        : "Operational";
+  const badgeColor = !sources.length ? "default" : hasDown ? "red" : hasWarn ? "orange" : "green";
 
   return (
     <Card padding={5}>
@@ -32,7 +38,11 @@ export function SourcesPanel({ sources }: { sources: SourceStatus[] }) {
         <List edge="outset" density="compact">
           {sources.map((s) => {
             const dotVariant =
-              s.status === "ok" ? "success" : s.status === "warn" ? "warning" : "error";
+              s.status === "ok"
+                ? "success"
+                : s.status === "warn" || s.status === "stale"
+                  ? "warning"
+                  : "error";
             return (
               <ListItem
                 key={s.src}
@@ -47,7 +57,9 @@ export function SourcesPanel({ sources }: { sources: SourceStatus[] }) {
                 description={
                   s.lastCheckedAt ? (
                     <HStack gap={1} align="center">
-                      <Text type="supporting">Checked</Text>
+                      <Text type="supporting">
+                        {s.status === "stale" ? "Stale · checked" : "Checked"}
+                      </Text>
                       <Timestamp value={s.lastCheckedAt} format="relative_short" isLive />
                     </HStack>
                   ) : (

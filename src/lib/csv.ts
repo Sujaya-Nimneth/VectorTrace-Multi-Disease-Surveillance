@@ -1,3 +1,4 @@
+import { isDemoMode } from "./demo-mode";
 /** Escape one CSV field and join rows into a RFC 4180-style document. */
 function toCsv(fields: (string | number | null | undefined)[]): string {
   return fields
@@ -21,7 +22,7 @@ export function downloadCsv(filename: string, content: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = isDemoMode() ? "DEMO-" + filename : filename;
   document.body.appendChild(a);
   a.click();
   a.remove();

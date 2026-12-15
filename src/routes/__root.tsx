@@ -19,9 +19,13 @@ import appCss from "../styles.css?url";
 import { themes, defaultThemeSlug } from "../astryx-themes";
 import { AppLayout } from "@/components/AppLayout";
 import { AuthProvider } from "@/hooks/use-auth";
+import { internalLink } from "@/lib/navigation";
+import { parseDisease } from "@/hooks/use-disease-filter";
+import { useRouterState } from "@tanstack/react-router";
 import { useTheme } from "@/hooks/use-theme";
 
 function RouterLinkAdapter({ href, children, ...rest }: ComponentProps<"a"> & { href?: string }) {
+  const current = useRouterState({ select: (s) => s.location.search.disease });
   if (!href) {
     return <a {...rest}>{children}</a>;
   }
@@ -33,7 +37,7 @@ function RouterLinkAdapter({ href, children, ...rest }: ComponentProps<"a"> & { 
     );
   }
   return (
-    <TanStackLink to={href} {...(rest as Record<string, unknown>)}>
+    <TanStackLink {...internalLink(href, current)} {...(rest as Record<string, unknown>)}>
       {children}
     </TanStackLink>
   );
@@ -80,6 +84,9 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  validateSearch: (search: Record<string, unknown>): { disease?: string } => ({
+    disease: parseDisease(search.disease),
+  }),
   head: () => ({
     meta: [
       { charSet: "utf-8" },

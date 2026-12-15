@@ -16,7 +16,8 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { QueryError } from "@/components/QueryError";
+import { isDemoMode } from "@/lib/demo-mode";
 import { Token } from "@astryxdesign/core/Token";
 import {
   Table,
@@ -30,6 +31,8 @@ import { Activity, ArrowRight, MapPin, Moon, Sun, TrendingUp } from "lucide-reac
 
 import { useCases, useRodents } from "@/hooks/use-surveillance";
 import { useAllDiseaseNowcasts } from "@/hooks/use-market-signals";
+import { useNow } from "@/hooks/use-now";
+import { inReportWindow } from "@/lib/time";
 import { useTheme } from "@/hooks/use-theme";
 import { getDiseaseProfile } from "@/lib/diseases";
 import { REGIONS } from "@/lib/mock-data";
@@ -44,7 +47,7 @@ export const Route = createFileRoute("/")({
 const SUBSYSTEMS = [
   {
     name: "Surveillance Overview",
-    cadence: "30s poll",
+    cadence: "Realtime + 60s refresh",
     contract: "30d / 90d multi-pathogen epidemic curves & regional incidence / 100k",
     href: "/dashboard",
     cta: "Open overview",
@@ -72,7 +75,7 @@ const SUBSYSTEMS = [
   },
   {
     name: "Infrastructure Diagnostics",
-    cadence: "30s probe",
+    cadence: "5 min probe · 30s refresh",
     contract: "Cron cadence, 220ms DB latency SLO & Yahoo Finance / Wikimedia / WHO probes",
     href: "/admin",
     cta: "Inspect ops",
@@ -81,11 +84,21 @@ const SUBSYSTEMS = [
 
 function LandingPage() {
   const { theme, toggle } = useTheme();
-  const { data: cases = [] } = useCases();
-  const { data: rodents = [] } = useRodents();
-  const { data: nowcasts } = useAllDiseaseNowcasts();
+  const casesQuery = useCases();
+  const cases = casesQuery.data;
+  const sitesQuery = useRodents();
+  const rodents = sitesQuery.data;
   const [previewTab, setPreviewTab] = useState<"corridors" | "forecast" | "cases">("corridors");
 
+  const forecast = useAllDiseaseNowcasts(previewTab === "forecast");
+  const nowcasts = forecast.data;
+  const active = previewTab === "forecast" ? forecast : casesQuery;
+  const sitesNeeded = previewTab === "corridors";
+  const loading = active.loading || (sitesNeeded && sitesQuery.loading);
+  const error =
+    active.error ||
+    (sitesNeeded && sitesQuery.error) ||
+    (previewTab === "forecast" && !nowcasts.length ? "Current forecast inputs unavailable." : null);
   const forecastRows = useMemo(
     () =>
       [...nowcasts]
@@ -94,10 +107,15 @@ function LandingPage() {
     [nowcasts],
   );
 
+  const now = useNow();
   const corridorRows = useMemo(() => {
     return REGIONS.map((region) => {
-      const regionCases = cases.filter((c) => c.region === region.name);
-      const regionSites = rodents.filter((r) => r.region === region.name);
+      const regionCases = cases.filter(
+        (c) => c.region === region.name && inReportWindow(c.date, 90, now),
+      );
+      const regionSites = rodents.filter(
+        (r) => r.region === region.name && inReportWindow(r.date, 90, now),
+      );
       const confirmed = regionCases.filter((c) => c.status === "Confirmed").length;
       const rate = region.pop > 0 ? (regionCases.length / region.pop) * 100_000 : 0;
       return {
@@ -110,9 +128,12 @@ function LandingPage() {
     })
       .sort((a, b) => b.rate - a.rate)
       .slice(0, 5);
-  }, [cases, rodents]);
+  }, [cases, rodents, now]);
 
-  const recentCases = useMemo(() => cases.slice(0, 5), [cases]);
+  const recentCases = useMemo(
+    () => cases.filter((c) => inReportWindow(c.date, 90, now)).slice(0, 5),
+    [cases, now],
+  );
 
   return (
     <Layout height="auto" padding={0}>
@@ -200,12 +221,13 @@ function LandingPage() {
                   </MetadataList>
                 </VStack>
 
-                <Card padding={5} data-ui="live-surveillance-preview">
+                <Card padding={5} data-ui="surveillance-preview">
                   <VStack gap={4}>
                     <HStack justify="between" align="center" gap={3} wrap="wrap">
                       <HStack gap={2} align="center">
-                        <StatusDot variant="success" label="Live surveillance preview" isPulsing />
-                        <Heading level={2}>Live Corridor Snapshot</Heading>
+                        <Heading level={2}>
+                          {isDemoMode() ? "Demo · Sample data" : "Corridor snapshot"}
+                        </Heading>
                       </HStack>
                       <SegmentedControl
                         label="Preview dataset"
@@ -214,17 +236,28 @@ function LandingPage() {
                         onChange={(v) => setPreviewTab(v as "corridors" | "forecast" | "cases")}
                       >
                         <SegmentedControlItem value="corridors" label="Corridors" />
-                        <SegmentedControlItem value="forecast" label="Risk forecast" />
+                        <SegmentedControlItem value="forecast" label="Experimental forecast" />
                         <SegmentedControlItem value="cases" label="Recent cases" />
                       </SegmentedControl>
                     </HStack>
 
-                    {previewTab === "corridors" ? (
+                    {loading ? (
+                      <Text>Loading snapshot…</Text>
+                    ) : error ? (
+                      <QueryError
+                        what="snapshot"
+                        error={error}
+                        onRetry={() => {
+                          void active.refetch();
+                          if (sitesNeeded) void sitesQuery.refetch();
+                        }}
+                      />
+                    ) : previewTab === "corridors" ? (
                       <Table density="compact" dividers="rows" hasHover>
                         <TableHeader>
                           <TableRow>
                             <TableHeaderCell>Corridor</TableHeaderCell>
-                            <TableHeaderCell>Cases</TableHeaderCell>
+                            <TableHeaderCell>Cases (90d)</TableHeaderCell>
                             <TableHeaderCell>Sentinel sites</TableHeaderCell>
                             <TableHeaderCell>Incidence / 100k</TableHeaderCell>
                           </TableRow>
@@ -294,7 +327,8 @@ function LandingPage() {
                               </TableCell>
                               <TableCell>
                                 <Text type="body" hasTabularNumbers color="secondary">
-                                  +{nowcast.optimalLeadDays}d
+                                  {nowcast.optimalLeadDays > 0 ? "+" : ""}
+                                  {nowcast.optimalLeadDays}d
                                 </Text>
                               </TableCell>
                               <TableCell>

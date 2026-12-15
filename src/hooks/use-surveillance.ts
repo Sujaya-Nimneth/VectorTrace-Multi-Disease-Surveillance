@@ -1,3 +1,5 @@
+import { useAuth } from "./use-auth";
+import { readPages, sinceDays } from "@/lib/pages";
 import { useEffect, useMemo } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -85,38 +87,49 @@ const mapAlert = (r: DbAlert): Alert => {
   };
 };
 
-async function fetchCases(): Promise<Case[]> {
+async function fetchCases(authenticated: boolean): Promise<Case[]> {
   if (isDemoMode()) return MOCK_CASES;
-  const { data: sessionData } = await supabase.auth.getSession();
-  const select =
-    sessionData.session === null
-      ? supabase.from("hanta_cases_public").select("*")
-      : supabase.from("hanta_cases").select("*");
-  const { data: rows, error } = await select.order("reported_at", { ascending: false }).limit(500);
-  if (error) throw new Error(`Failed to load cases: ${error.message}`);
-  return (rows as DbCase[]).map(mapCase);
+  const table = authenticated ? "hanta_cases" : "hanta_cases_public";
+  const since = sinceDays(140);
+  const rows = await readPages<DbCase>(
+    (from, to) =>
+      supabase
+        .from(table)
+        .select("*", { count: "exact" })
+        .gte("reported_at", since)
+        .order("reported_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    (r) => r.id,
+  );
+  return rows.map(mapCase);
 }
-
 async function fetchRodents(): Promise<RodentSite[]> {
   if (isDemoMode()) return MOCK_RODENTS;
-  const { data: rows, error } = await supabase
-    .from("rodent_sites")
-    .select("*")
-    .order("sampled_at", { ascending: false })
-    .limit(500);
-  if (error) throw new Error(`Failed to load sentinel sites: ${error.message}`);
-  return (rows as DbRodent[]).map(mapRodent);
+  const since = sinceDays(90);
+  const rows = await readPages<DbRodent>(
+    (from, to) =>
+      supabase
+        .from("rodent_sites")
+        .select("*", { count: "exact" })
+        .gte("sampled_at", since)
+        .order("sampled_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    (r) => r.id,
+  );
+  return rows.map(mapRodent);
 }
-
-async function fetchAlerts(): Promise<Alert[]> {
-  if (isDemoMode()) return MOCK_ALERTS;
-  const { data: rows, error } = await supabase
-    .from("hanta_alerts")
-    .select("*")
+async function fetchAlerts(filter: DiseaseFilter): Promise<Alert[]> {
+  if (isDemoMode()) return filterByDisease(MOCK_ALERTS, filter).slice(0, 30);
+  const base = supabase.from("hanta_alerts").select("*");
+  const query = filter === "all" ? base : base.eq("disease_slug", filter);
+  const { data, error } = await query
     .order("created_at", { ascending: false })
+    .order("id")
     .limit(30);
-  if (error) throw new Error(`Failed to load alerts: ${error.message}`);
-  return (rows as DbAlert[]).map(mapAlert);
+  if (error) throw new Error(error.message);
+  return data.map(mapAlert);
 }
 
 const subscribedClients = new WeakMap<QueryClient, Set<string>>();
@@ -135,33 +148,17 @@ function ensureRealtimeSubscription(
   tables.add(table);
 
   try {
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: [table] });
+    };
     supabase
       .channel(`rt-shared-${table}`)
-      .on("postgres_changes", { event: "*", schema: "public", table }, (payload) => {
-        if (table === "hanta_cases" && payload.eventType === "INSERT") {
-          const added = mapCase(payload.new as DbCase);
-          queryClient.setQueryData<Case[]>(["hanta_cases"], (prev = []) => [
-            added,
-            ...prev.filter((c) => c.id !== added.id),
-          ]);
-        } else if (table === "rodent_sites" && payload.eventType === "INSERT") {
-          const added = mapRodent(payload.new as DbRodent);
-          queryClient.setQueryData<RodentSite[]>(["rodent_sites"], (prev = []) => [
-            added,
-            ...prev.filter((r) => r.id !== added.id),
-          ]);
-        } else if (table === "hanta_alerts" && payload.eventType === "INSERT") {
-          const added = mapAlert(payload.new as DbAlert);
-          queryClient.setQueryData<Alert[]>(["hanta_alerts"], (prev = []) =>
-            [added, ...prev.filter((a) => a.id !== added.id)].slice(0, 30),
-          );
-        } else {
-          queryClient.invalidateQueries({ queryKey: [table] });
-        }
-      })
-      .subscribe();
+      .on("postgres_changes", { event: "*", schema: "public", table }, refresh)
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") refresh();
+      });
   } catch {
-    // Ignore realtime subscription errors when offline or unconfigured
+    tables.delete(table);
   }
 }
 
@@ -183,11 +180,13 @@ function filterByDisease<T extends { diseaseSlug?: string }>(
 
 export function useCases(diseaseFilter: DiseaseFilter = "all") {
   useRealtime("hanta_cases");
+  const { user } = useAuth();
 
   const { data, isPending, error, refetch } = useQuery({
-    queryKey: ["hanta_cases"],
-    queryFn: fetchCases,
+    queryKey: ["hanta_cases", user?.id ?? "public"],
+    queryFn: () => fetchCases(Boolean(user)),
     staleTime: 60_000,
+    refetchInterval: isDemoMode() ? false : 60_000,
   });
 
   const filtered = useMemo(() => filterByDisease(data ?? [], diseaseFilter), [data, diseaseFilter]);
@@ -202,6 +201,7 @@ export function useRodents(diseaseFilter: DiseaseFilter = "all") {
     queryKey: ["rodent_sites"],
     queryFn: fetchRodents,
     staleTime: 60_000,
+    refetchInterval: isDemoMode() ? false : 60_000,
   });
 
   const filtered = useMemo(() => filterByDisease(data ?? [], diseaseFilter), [data, diseaseFilter]);
@@ -215,12 +215,47 @@ export function useAlerts(diseaseFilter: DiseaseFilter = "all") {
   useRealtime("hanta_alerts");
 
   const { data, isPending, error, refetch } = useQuery({
-    queryKey: ["hanta_alerts"],
-    queryFn: fetchAlerts,
+    queryKey: ["hanta_alerts", diseaseFilter],
+    queryFn: () => fetchAlerts(diseaseFilter),
     staleTime: 60_000,
+    refetchInterval: isDemoMode() ? false : 60_000,
   });
 
-  const filtered = useMemo(() => filterByDisease(data ?? [], diseaseFilter), [data, diseaseFilter]);
+  return { data: data ?? [], loading: isPending, error, refetch };
+}
 
-  return { data: filtered, allAlerts: data ?? [], loading: isPending, error, refetch };
+export function useReportCounts(filter: DiseaseFilter) {
+  useRealtime("hanta_cases");
+  const query = useQuery({
+    queryKey: ["hanta_cases", "daily", filter],
+    refetchInterval: isDemoMode() ? false : 60000,
+    staleTime: 60000,
+    queryFn: async () => {
+      if (isDemoMode())
+        return filterByDisease(MOCK_CASES, filter).map((c) => ({
+          date: c.date,
+          region: c.region,
+          status: c.status,
+          total: 1,
+        }));
+      return readPages<Tables<"daily_report_counts">>(
+        (from, to) => {
+          const base = supabase.from("daily_report_counts").select("*", { count: "exact" });
+          return (filter === "all" ? base : base.eq("disease_slug", filter))
+            .order("date", { ascending: false })
+            .order("region")
+            .order("disease_slug")
+            .order("status")
+            .range(from, to);
+        },
+        (r) => JSON.stringify([r.date, r.region, r.disease_slug, r.status]),
+      );
+    },
+  });
+  return {
+    data: query.data ?? [],
+    loading: query.isPending,
+    error: query.error,
+    refetch: query.refetch,
+  };
 }
