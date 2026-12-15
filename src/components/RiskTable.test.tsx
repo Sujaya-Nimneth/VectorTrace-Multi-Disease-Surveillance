@@ -75,6 +75,7 @@ const CASES = [
   },
 ];
 
+vi.mock("@/hooks/use-disease-filter", () => ({ useDiseaseFilter: () => ({ disease: "all" }) }));
 vi.mock("@/hooks/use-surveillance", () => ({
   useReportCounts: () => ({
     data: CASES.map((c) => ({ ...c, total: 1 })),

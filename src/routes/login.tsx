@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { createFileRoute, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
+
 import { Activity, Lock, Mail } from "lucide-react";
 
 import { Center } from "@astryxdesign/core/Center";
@@ -11,7 +11,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { Link } from "@astryxdesign/core/Link";
 import { Icon } from "@astryxdesign/core/Icon";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { isDemoMode } from "@/lib/demo-mode";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Switch } from "@astryxdesign/core/Switch";
@@ -30,7 +30,6 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -60,18 +59,8 @@ function LoginPage() {
     setErr(null);
     setBusy(true);
     try {
-      if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: window.location.origin },
-        });
-        if (error) throw error;
-        toast.success("Account created! Check your email if confirmation is required.");
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-      }
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Authentication failed");
     } finally {
@@ -95,66 +84,60 @@ function LoginPage() {
             </Link>
           </HStack>
 
-          <VStack gap={1}>
-            <Heading level={1}>
-              {mode === "signin" ? "Sign in to console" : "Request operator access"}
-            </Heading>
-            <Text type="supporting">
-              Authorized epidemiologists and surveillance administrators only.
-            </Text>
-          </VStack>
+          {isDemoMode() ? (
+            <>
+              <Heading level={1}>Demo workspace</Heading>
+              <Text>
+                Sample data is available without signing in. Account access and case submissions
+                require a configured workspace.
+              </Text>
+              <Button label="Return to dashboard" href="/dashboard" />
+            </>
+          ) : (
+            <>
+              <Heading level={1}>Sign in to console</Heading>
+              <Text type="supporting">
+                Access is by invitation. Contact your workspace administrator to request an account.
+              </Text>
+              <form onSubmit={submit}>
+                <FormLayout>
+                  <TextInput
+                    type="email"
+                    label="Work email"
+                    isRequired
+                    startIcon={Mail}
+                    autoComplete="email"
+                    placeholder="epidemiologist@health.gov"
+                    value={email}
+                    onChange={setEmail}
+                  />
 
-          <SegmentedControl
-            label="Authentication mode"
-            layout="fill"
-            size="sm"
-            value={mode}
-            onChange={(val) => {
-              setMode(val as "signin" | "signup");
-              setErr(null);
-            }}
-          >
-            <SegmentedControlItem value="signin" label="Sign in" />
-            <SegmentedControlItem value="signup" label="Request access" />
-          </SegmentedControl>
+                  <TextInput
+                    type={showPassword ? "text" : "password"}
+                    label="Password"
+                    isRequired
+                    startIcon={Lock}
+                    autoComplete="current-password"
+                    placeholder="Minimum 6 characters"
+                    value={password}
+                    onChange={setPassword}
+                  />
 
-          <form onSubmit={submit}>
-            <FormLayout>
-              <TextInput
-                type="email"
-                label="Work email"
-                isRequired
-                startIcon={Mail}
-                autoComplete="email"
-                placeholder="epidemiologist@health.gov"
-                value={email}
-                onChange={setEmail}
-              />
+                  <Switch label="Show password" value={showPassword} onChange={setShowPassword} />
 
-              <TextInput
-                type={showPassword ? "text" : "password"}
-                label="Password"
-                isRequired
-                startIcon={Lock}
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                placeholder="Minimum 6 characters"
-                value={password}
-                onChange={setPassword}
-              />
+                  {err && <Banner status="error" title="Authentication failed" description={err} />}
 
-              <Switch label="Show password" value={showPassword} onChange={setShowPassword} />
-
-              {err && <Banner status="error" title="Authentication failed" description={err} />}
-
-              <Button
-                type="submit"
-                variant="primary"
-                width="100%"
-                isLoading={busy}
-                label={mode === "signin" ? "Sign in" : "Create account"}
-              />
-            </FormLayout>
-          </form>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    width="100%"
+                    isLoading={busy}
+                    label="Sign in"
+                  />
+                </FormLayout>
+              </form>
+            </>
+          )}
         </VStack>
       </Card>
     </Center>

@@ -1,5 +1,4 @@
-import { useEffect } from "react";
-import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Grid } from "@astryxdesign/core/Grid";
@@ -29,45 +28,25 @@ import { LeadLagCorrelogram } from "@/components/predictions/LeadLagCorrelogram"
 import { NowcastTrajectoryChart } from "@/components/predictions/NowcastTrajectoryChart";
 import { PharmaBasketTable } from "@/components/predictions/PharmaBasketTable";
 import { SignalAttributionCard } from "@/components/predictions/SignalAttributionCard";
-import { setGlobalDiseaseFilter, useDiseaseFilter } from "@/hooks/use-disease-filter";
+import { useDiseaseFilter } from "@/hooks/use-disease-filter";
 import { useAllDiseaseNowcasts } from "@/hooks/use-market-signals";
-import { DISEASES, getDiseaseProfile, isDiseaseSlug, type DiseaseSlug } from "@/lib/diseases";
-
-export type PredictionsSearch = { disease?: string };
+import { DISEASES, getDiseaseProfile, isDiseaseSlug } from "@/lib/diseases";
 
 export const Route = createFileRoute("/predictions")({
   component: PredictionsPage,
   head: () => ({ meta: [{ title: "Outbreak Predictor · VectorTrace" }] }),
-  validateSearch: (search: Record<string, unknown>): PredictionsSearch => ({
-    disease: typeof search.disease === "string" ? search.disease : undefined,
-  }),
 });
 
 function PredictionsPage() {
-  const search = useSearch({ from: "/predictions" });
-  const navigate = useNavigate();
-  const { disease: globalDisease } = useDiseaseFilter();
-
-  const activeSlug: DiseaseSlug = isDiseaseSlug(search.disease)
-    ? search.disease
-    : globalDisease !== "all"
-      ? globalDisease
-      : "dengue";
-
-  useEffect(() => {
-    if (isDiseaseSlug(search.disease)) {
-      setGlobalDiseaseFilter(search.disease);
-    }
-  }, [search.disease]);
-
+  const { disease, setDisease } = useDiseaseFilter();
+  const activeSlug = disease === "all" ? "dengue" : disease;
   const profile = getDiseaseProfile(activeSlug);
   const { data: allNowcasts, loading, error, refetch } = useAllDiseaseNowcasts();
   const selected = allNowcasts.find((row) => row.disease.slug === activeSlug);
 
   const selectDisease = (next: string) => {
     if (!isDiseaseSlug(next)) return;
-    setGlobalDiseaseFilter(next);
-    void navigate({ to: "/predictions", search: { disease: next }, replace: true });
+    setDisease(next);
   };
 
   const diseaseOptions = DISEASES.map((d) => ({
@@ -123,61 +102,49 @@ function PredictionsPage() {
           ) : (
             <>
               <Card padding={5}>
-                {loading ? (
-                  <Grid columns={{ minWidth: 180, max: 4, repeat: "fit" }} gap={5}>
-                    {[0, 1, 2, 3].map((i) => (
-                      <Skeleton key={i} width="100%" height={84} index={i} />
-                    ))}
-                  </Grid>
-                ) : (
-                  <Grid columns={{ minWidth: 180, max: 4, repeat: "fit" }} gap={5}>
-                    <MetricCard
-                      label="Composite outbreak risk"
-                      value={`${selected.nowcast.compositeOutbreakRisk.toFixed(0)}/100`}
-                      delta={Math.round(selected.nowcast.compositeOutbreakRisk - 50)}
-                      deltaLabel={`${selected.nowcast.riskTier} tier`}
-                      windowLabel={`· ${profile.shortName}`}
-                      tone={selected.nowcast.compositeOutbreakRisk >= 70 ? "alert" : "warning"}
-                    />
-                    <MetricCard
-                      label="Pharma basket 7d alpha"
-                      value={`${selected.nowcast.latestCar7d >= 0 ? "+" : ""}${(selected.nowcast.latestCar7d * 100).toFixed(1)}%`}
-                      delta={Math.round(selected.nowcast.latestCar7d * 1000)}
-                      deltaLabel="Net of SPY & XBI"
-                      windowLabel="· 7d CAR"
-                      tone="teal"
-                    />
-                    <MetricCard
-                      label="Volume anomaly Z-score"
-                      value={`${selected.nowcast.latestVolZScore >= 0 ? "+" : ""}${selected.nowcast.latestVolZScore.toFixed(2)}σ`}
-                      delta={Math.round(selected.nowcast.latestVolZScore * 10)}
-                      deltaLabel={
-                        selected.nowcast.latestVolZScore >= 1.8
-                          ? "Abnormal turnover"
-                          : "Normal range"
-                      }
-                      windowLabel="· vs 30d mean"
-                      tone={selected.nowcast.latestVolZScore >= 2 ? "alert" : "info"}
-                    />
-                    <MetricCard
-                      label="Optimal lead correlation"
-                      value={
-                        selected.nowcast.optimalLeadDays < 0
-                          ? `-${Math.abs(selected.nowcast.optimalLeadDays)}d`
-                          : `+${selected.nowcast.optimalLeadDays}d`
-                      }
-                      delta={Math.round(selected.nowcast.peakR * 100)}
-                      deltaLabel={`r = ${selected.nowcast.peakR.toFixed(2)}`}
-                      windowLabel={
-                        selected.nowcast.optimalLeadDays < 0
-                          ? "· equity leads cases"
-                          : "· supply lag"
-                      }
-                      tone="info"
-                      invertDelta
-                    />
-                  </Grid>
-                )}
+                <Grid columns={{ minWidth: 180, max: 4, repeat: "fit" }} gap={5}>
+                  <MetricCard
+                    label="Composite outbreak risk"
+                    value={`${selected.nowcast.compositeOutbreakRisk.toFixed(0)}/100`}
+                    delta={Math.round(selected.nowcast.compositeOutbreakRisk - 50)}
+                    deltaLabel={`${selected.nowcast.riskTier} tier`}
+                    windowLabel={`· ${profile.shortName}`}
+                    tone={selected.nowcast.compositeOutbreakRisk >= 70 ? "alert" : "warning"}
+                  />
+                  <MetricCard
+                    label="Pharma basket 7d alpha"
+                    value={`${selected.nowcast.latestCar7d >= 0 ? "+" : ""}${(selected.nowcast.latestCar7d * 100).toFixed(1)}%`}
+                    delta={Math.round(selected.nowcast.latestCar7d * 1000)}
+                    deltaLabel="Net of SPY & XBI"
+                    windowLabel="· 7d CAR"
+                    tone="teal"
+                  />
+                  <MetricCard
+                    label="Volume anomaly Z-score"
+                    value={`${selected.nowcast.latestVolZScore >= 0 ? "+" : ""}${selected.nowcast.latestVolZScore.toFixed(2)}σ`}
+                    delta={Math.round(selected.nowcast.latestVolZScore * 10)}
+                    deltaLabel={
+                      selected.nowcast.latestVolZScore >= 1.8 ? "Abnormal turnover" : "Normal range"
+                    }
+                    windowLabel="· vs 30d mean"
+                    tone={selected.nowcast.latestVolZScore >= 2 ? "alert" : "info"}
+                  />
+                  <MetricCard
+                    label="Optimal lead correlation"
+                    value={
+                      selected.nowcast.optimalLeadDays < 0
+                        ? `-${Math.abs(selected.nowcast.optimalLeadDays)}d`
+                        : `+${selected.nowcast.optimalLeadDays}d`
+                    }
+                    delta={Math.round(selected.nowcast.peakR * 100)}
+                    deltaLabel={`r = ${selected.nowcast.peakR.toFixed(2)}`}
+                    windowLabel={
+                      selected.nowcast.optimalLeadDays < 0 ? "· equity leads cases" : "· supply lag"
+                    }
+                    tone="info"
+                    invertDelta
+                  />
+                </Grid>
               </Card>
 
               <Grid columns={{ minWidth: 340, max: 2, repeat: "fit" }} gap={4} align="start">

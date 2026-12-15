@@ -32,7 +32,7 @@ import { Center } from "@astryxdesign/core/Center";
 import { Spinner } from "@astryxdesign/core/Spinner";
 
 import { useCases, useRodents } from "@/hooks/use-surveillance";
-import { useDiseaseFilter } from "@/hooks/use-disease-filter";
+import { parseDisease, useDiseaseFilter } from "@/hooks/use-disease-filter";
 import { useNow } from "@/hooks/use-now";
 import { getDiseaseProfile, type SentinelType } from "@/lib/diseases";
 import { REGIONS, type Case, type RodentSite } from "@/lib/mock-data";
@@ -284,11 +284,15 @@ export function MapView() {
       setLastViewedCase(c);
       void navigate({
         to: "/map",
-        search: { case: c.id, region: selectedRegion !== "all" ? selectedRegion : undefined },
+        search: {
+          disease: parseDisease(disease),
+          case: c.id,
+          region: selectedRegion !== "all" ? selectedRegion : undefined,
+        },
         replace: true,
       });
     },
-    [navigate, selectedRegion],
+    [navigate, selectedRegion, disease],
   );
 
   const handleDrawerOpenChange = useCallback(
@@ -297,23 +301,26 @@ export function MapView() {
         setLastViewedCase(urlCase);
         void navigate({
           to: "/map",
-          search: selectedRegion !== "all" ? { region: selectedRegion } : {},
+          search: {
+            disease: parseDisease(disease),
+            region: selectedRegion === "all" ? undefined : selectedRegion,
+          },
           replace: true,
         });
       }
     },
-    [navigate, urlCase, selectedRegion],
+    [navigate, urlCase, selectedRegion, disease],
   );
 
   const handleRegionChange = useCallback(
     (region: string) => {
       void navigate({
         to: "/map",
-        search: region === "all" ? {} : { region },
+        search: { disease: parseDisease(disease), region: region === "all" ? undefined : region },
         replace: true,
       });
     },
-    [navigate],
+    [navigate, disease],
   );
 
   const selectedProfile = selectedCase ? getDiseaseProfile(selectedCase.diseaseSlug) : null;
@@ -365,7 +372,11 @@ export function MapView() {
           paddingBlock={2}
         >
           <HStack gap={3} align="center" wrap="wrap">
-            <Heading level={1}>Geospatial Tracker</Heading>
+            <Heading level={1}>
+              {disease === "all"
+                ? "Geospatial Tracker"
+                : getDiseaseProfile(disease).shortName + " map"}
+            </Heading>
             <SegmentedControl
               label="Date window (UTC)"
               size="sm"

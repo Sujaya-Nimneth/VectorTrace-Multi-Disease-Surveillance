@@ -20,12 +20,12 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Kbd } from "@astryxdesign/core/Kbd";
-import { Selector } from "@astryxdesign/core/Selector";
-import { Activity, Bell, LogIn, LogOut, MapPin, Moon, Search, Sun } from "lucide-react";
+
+import { isDemoMode } from "@/lib/demo-mode";
+import { Activity, Bell, ListFilter, LogIn, LogOut, MapPin, Moon, Search, Sun } from "lucide-react";
 
 import { useCases, useRodents, useAlerts } from "@/hooks/use-surveillance";
-import { useDiseaseFilter } from "@/hooks/use-disease-filter";
+import { parseDisease, useDiseaseFilter } from "@/hooks/use-disease-filter";
 import { DISEASES, PHARMA_TICKERS, getDiseaseProfile, isDiseaseSlug } from "@/lib/diseases";
 import { REGIONS } from "@/lib/mock-data";
 import { useAuth } from "@/hooks/use-auth";
@@ -61,7 +61,7 @@ export function TopBar() {
   const { disease, setDisease } = useDiseaseFilter();
   const { data: cases = [] } = useCases(disease);
   const { data: rodents = [] } = useRodents(disease);
-  const { data: alerts = [] } = useAlerts(disease);
+  const { data: alerts = [], loading: alertsLoading, error: alertsError } = useAlerts(disease);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -238,12 +238,8 @@ export function TopBar() {
     if (!selected?.auxiliaryData) return;
     setPaletteOpen(false);
     const { to, search } = selected.auxiliaryData;
-    if (isDiseaseSlug(search?.disease)) {
-      setDisease(search.disease);
-    }
-    void navigate({ to, search });
+    void navigate({ to, search: { disease: parseDisease(disease), ...search } });
   };
-
   const diseaseFilterOptions = useMemo(
     () => [
       { value: "all", label: "All pathogens" },
@@ -255,9 +251,6 @@ export function TopBar() {
   const handleDiseaseChange = (val: string) => {
     const next = isDiseaseSlug(val) ? val : "all";
     setDisease(next);
-    if (pathname === "/predictions" && next !== "all") {
-      void navigate({ to: "/predictions", search: { disease: next }, replace: true });
-    }
   };
 
   const pageTitle = ROUTE_TITLES[pathname] ?? "Workspace";
@@ -269,7 +262,7 @@ export function TopBar() {
         heading={
           <TopNavHeading
             logo={<Icon icon={Activity} size="md" color="accent" />}
-            heading="VectorTrace"
+            heading={isDemoMode() ? "VectorTrace · Demo" : "VectorTrace"}
             headingHref="/"
           />
         }
@@ -281,39 +274,35 @@ export function TopBar() {
         }
         endContent={
           <HStack gap={2} align="center">
-            <HStack align="center" className="hidden md:flex">
-              <Selector
-                label="Global pathogen filter"
-                isLabelHidden
-                variant="secondary"
-                size="sm"
-                width={184}
-                options={diseaseFilterOptions}
-                value={disease}
-                onChange={handleDiseaseChange}
+            {pathname !== "/predictions" && pathname !== "/admin" && pathname !== "/intake" && (
+              <DropdownMenu
+                alignment="end"
+                renderTrigger={(props) => (
+                  <IconButton
+                    {...props}
+                    label={`Pathogen filter: ${disease === "all" ? "All pathogens" : getDiseaseProfile(disease).name}`}
+                    tooltip="Filter pathogens"
+                    icon={<Icon icon={ListFilter} size="sm" />}
+                    variant="ghost"
+                    size="sm"
+                  />
+                )}
+                items={diseaseFilterOptions.map((o) => ({
+                  id: o.value,
+                  label: o.label,
+                  description: o.value === disease ? "Selected" : undefined,
+                  onClick: () => handleDiseaseChange(o.value),
+                }))}
               />
-            </HStack>
-            <HStack gap={1.5} align="center" className="hidden sm:flex">
-              <Button
-                label="Search…"
-                variant="secondary"
-                size="sm"
-                icon={<Icon icon={Search} size="sm" />}
-                onClick={() => setPaletteOpen(true)}
-              />
-              <Kbd keys="mod+k" />
-            </HStack>
-            <HStack className="sm:hidden" align="center">
-              <IconButton
-                label="Search surveillance records"
-                tooltip="Search (⌘K)"
-                variant="secondary"
-                size="sm"
-                icon={<Icon icon={Search} size="sm" />}
-                onClick={() => setPaletteOpen(true)}
-              />
-            </HStack>
-
+            )}
+            <IconButton
+              label="Search surveillance records"
+              tooltip="Search (⌘K)"
+              variant="secondary"
+              size="sm"
+              icon={<Icon icon={Search} size="sm" />}
+              onClick={() => setPaletteOpen(true)}
+            />
             <Popover
               isOpen={alertsOpen}
               onOpenChange={setAlertsOpen}
@@ -334,8 +323,14 @@ export function TopBar() {
                   {alerts.length === 0 ? (
                     <EmptyState
                       isCompact
-                      title="No active alerts"
-                      description="Regional surveillance feeds are nominal."
+                      title={
+                        alertsError
+                          ? "Alerts unavailable"
+                          : alertsLoading
+                            ? "Loading alerts…"
+                            : "No active alerts"
+                      }
+                      description="For the current filter"
                     />
                   ) : (
                     <List edge="bleed" density="compact">
