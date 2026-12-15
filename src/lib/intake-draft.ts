@@ -2,7 +2,8 @@ import { z } from "zod";
 import { intakeFields, intakeSchema, type IntakeForm } from "./intake-schema";
 import { DAY_MS } from "./time";
 
-const key = (owner: string) => "vectortrace_intake_v2:" + owner;
+import { key, clearDraft } from "./draft-storage";
+export { clearDraft };
 const draftSchema = z.object({
   version: z.literal(2),
   owner: z.string(),
@@ -11,13 +12,6 @@ const draftSchema = z.object({
   // Incomplete numeric fields can be saved while editing. Validate them before submitting.
   form: intakeFields.extend({ lat: z.string(), lng: z.string(), age: z.string() }),
 });
-export function clearDraft(owner: string) {
-  try {
-    sessionStorage.removeItem(key(owner));
-  } catch {
-    /* Storage is optional. */
-  }
-}
 export function saveDraft(owner: string, id: string, form: IntakeForm) {
   sessionStorage.setItem(
     key(owner),

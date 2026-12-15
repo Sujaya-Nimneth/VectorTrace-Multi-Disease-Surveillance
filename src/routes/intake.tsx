@@ -1,3 +1,4 @@
+import { clearDraft, readDraft, saveDraft as storeDraft } from "@/lib/intake-draft";
 import { useState, useRef } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -49,8 +50,6 @@ const STEPS = [
   { n: 3, label: "Exposure" },
   { n: 4, label: "Review" },
 ];
-
-import { clearDraft, readDraft, saveDraft as storeDraft } from "@/lib/intake-draft";
 
 function fieldStep(field: string) {
   if (["syndrome", "symptoms", "onsetDate"].includes(field)) return 2;

@@ -49,10 +49,11 @@ try {
   await page.getByRole("heading", { name: "Dengue map" }).waitFor();
   await page.getByText("Patagonia Norte", { exact: true }).first().waitFor();
   await page.goto(origin + "/dashboard?disease=dengue");
+  await page.getByRole("button", { name: "Total cases" }).waitFor();
   const filter = page.getByRole("button", { name: /Pathogen filter/ });
   await filter.focus();
   await page.keyboard.press("Enter");
-  await page.getByText("All pathogens", { exact: true }).first().click();
+  await page.getByText("All pathogens", { exact: true }).filter({ visible: true }).first().click();
   await page.waitForURL(origin + "/dashboard");
   await page.goBack();
   await page.getByRole("heading", { name: /Dengue Fever Surveillance/ }).waitFor();

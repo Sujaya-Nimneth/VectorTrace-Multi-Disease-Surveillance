@@ -1,8 +1,7 @@
+import { lazy, Suspense } from "react";
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { AppShell } from "@astryxdesign/core/AppShell";
-import { Sidebar } from "./Sidebar";
-import { TopBar } from "./TopBar";
-
+import { Spinner } from "@astryxdesign/core/Spinner";
+const Workspace = lazy(() => import("./Workspace"));
 const UNCHROMED_ROUTES = new Set(["/", "/login"]);
 
 export function AppLayout() {
@@ -13,14 +12,8 @@ export function AppLayout() {
   }
 
   return (
-    <AppShell
-      variant="wash"
-      height="fill"
-      contentPadding={0}
-      topNav={<TopBar />}
-      sideNav={<Sidebar />}
-    >
-      <Outlet />
-    </AppShell>
+    <Suspense fallback={<Spinner label="Loading workspace…" />}>
+      <Workspace />
+    </Suspense>
   );
 }

@@ -10,7 +10,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { clearDraft } from "@/lib/intake-draft";
+import { clearDraft } from "@/lib/draft-storage";
 import { isDemoMode } from "@/lib/demo-mode";
 
 type AuthCtx = {
