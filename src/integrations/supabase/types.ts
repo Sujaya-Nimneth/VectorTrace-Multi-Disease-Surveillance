@@ -177,6 +177,7 @@ export type Database = {
           lat: number | null;
           lng: number | null;
           region: string;
+          onset_date: string | null;
           reported_at: string;
           sex: Database["public"]["Enums"]["case_sex"] | null;
           status: Database["public"]["Enums"]["case_status"];
@@ -193,6 +194,7 @@ export type Database = {
           lat?: number | null;
           lng?: number | null;
           region: string;
+          onset_date?: string | null;
           reported_at?: string;
           sex?: Database["public"]["Enums"]["case_sex"] | null;
           status?: Database["public"]["Enums"]["case_status"];
@@ -209,6 +211,7 @@ export type Database = {
           lat?: number | null;
           lng?: number | null;
           region?: string;
+          onset_date?: string | null;
           reported_at?: string;
           sex?: Database["public"]["Enums"]["case_sex"] | null;
           status?: Database["public"]["Enums"]["case_status"];

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -24,14 +24,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Divider } from "@astryxdesign/core/Divider";
 
-import { REGIONS, type Case } from "@/lib/mock-data";
+import { REGIONS } from "@/lib/mock-data";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useRoles } from "@/hooks/use-roles";
 import { useDiseaseFilter } from "@/hooks/use-disease-filter";
 import { DISEASES, getDiseaseProfile, isDiseaseSlug, type DiseaseSlug } from "@/lib/diseases";
 import { SYMPTOMS, getSymptomsForDisease } from "@/lib/intake-data";
-import { DEFAULT_INTAKE_FORM, intakeSchema, type IntakeForm } from "@/lib/intake-schema";
+import { newIntake, intakeSchema, type IntakeForm } from "@/lib/intake-schema";
 import { Step2Clinical } from "@/components/Step2Clinical";
 import { QueryError } from "@/components/QueryError";
 import { requireAuth } from "@/lib/auth-gate";
@@ -50,55 +50,15 @@ const STEPS = [
   { n: 4, label: "Review" },
 ];
 
-const DRAFT_STORAGE_KEY = "vectortrace_intake_draft_v1";
+import { clearDraft, readDraft, saveDraft as storeDraft } from "@/lib/intake-draft";
 
+function fieldStep(field: string) {
+  if (["syndrome", "symptoms", "onsetDate"].includes(field)) return 2;
+  return ["exposure", "status"].includes(field) ? 3 : 1;
+}
 function Intake() {
   const { user, loading } = useAuth();
   const { isClinician, error: rolesError, loading: rolesLoading } = useRoles();
-  const { disease: globalDisease } = useDiseaseFilter();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-
-  const [step, setStep] = useState(1);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const [form, setForm] = useState<IntakeForm>(() => {
-    const initialDisease: DiseaseSlug = globalDisease !== "all" ? globalDisease : "hantavirus";
-    const fallbackForm: IntakeForm = {
-      ...DEFAULT_INTAKE_FORM,
-      diseaseSlug: initialDisease,
-      syndrome: getDiseaseProfile(initialDisease).syndromes[0]?.code ?? "HPS",
-    };
-    if (typeof window === "undefined") return fallbackForm;
-    try {
-      const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (saved) return { ...fallbackForm, ...(JSON.parse(saved) as Partial<IntakeForm>) };
-    } catch {
-      // Malformed draft JSON — ignore and use default.
-    }
-    return fallbackForm;
-  });
-
-  const [draftRestored, setDraftRestored] = useState(() => {
-    try {
-      return !!localStorage.getItem(DRAFT_STORAGE_KEY);
-    } catch {
-      return false;
-    }
-  });
-
-  const discardDraft = () => {
-    try {
-      localStorage.removeItem(DRAFT_STORAGE_KEY);
-    } catch {
-      // ignore storage errors
-    }
-    setForm(DEFAULT_INTAKE_FORM);
-    setDraftRestored(false);
-    toast.info("Draft discarded");
-  };
-
   if (loading || rolesLoading) {
     return (
       <Layout padding={6} contentWidth={720} height="auto">
@@ -140,6 +100,51 @@ function Intake() {
     );
   }
 
+  return <IntakeFormPage key={user.id} owner={user.id} />;
+}
+
+function IntakeFormPage({ owner }: { owner: string }) {
+  const { disease: globalDisease } = useDiseaseFilter();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const [step, setStep] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const initialDisease = globalDisease === "all" ? "hantavirus" : globalDisease;
+  const [draft] = useState(() => readDraft(owner));
+  const [form, setForm] = useState<IntakeForm>(() => draft?.form ?? newIntake(initialDisease));
+  const [draftRestored, setDraftRestored] = useState(Boolean(draft));
+  const submission = useRef(draft?.id ?? null);
+  const sending = useRef(false);
+  const id = () => submission.current ?? (submission.current = crypto.randomUUID());
+  const discardDraft = () => {
+    clearDraft(owner);
+    submission.current = null;
+    setForm(newIntake(initialDisease));
+    setDraftRestored(false);
+    setStep(1);
+    setErr(null);
+    toast.info("Draft discarded");
+  };
+  const goTo = (next: number) => {
+    if (sending.current) return;
+    setErr(null);
+    if (next > step) {
+      const result = intakeSchema.safeParse(form);
+      if (!result.success) {
+        const issue = result.error.issues.find((i) => fieldStep(String(i.path[0])) < next);
+        if (issue) {
+          setStep(fieldStep(String(issue.path[0])));
+          setErr(issue.message);
+          requestAnimationFrame(() => document.getElementById("intake-error")?.focus());
+          return;
+        }
+      }
+    }
+    setStep(next);
+  };
   const upd = <K extends keyof IntakeForm>(k: K, v: IntakeForm[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
   };
@@ -167,8 +172,9 @@ function Intake() {
 
   const saveDraft = () => {
     try {
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(form));
-      toast.success("Case intake draft saved locally");
+      storeDraft(owner, id(), form);
+      setDraftRestored(true);
+      toast.success("Draft saved in this tab for up to 24 hours");
     } catch {
       toast.error("Unable to save draft to local storage");
     }
@@ -182,64 +188,63 @@ function Intake() {
       return;
     }
 
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setErr(null);
     try {
-      const profile = getDiseaseProfile(form.diseaseSlug);
-      const lat = parseFloat(form.lat);
-      const lng = parseFloat(form.lng);
-      const case_id = `${profile.casePrefix}-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`;
-      const reportedAt = form.onsetDate
-        ? new Date(form.onsetDate).toISOString()
-        : new Date().toISOString();
-
-      const { error } = await supabase.from("hanta_cases").insert({
+      const value = parsed.data;
+      const profile = getDiseaseProfile(value.diseaseSlug);
+      const case_id = profile.casePrefix + "-" + id();
+      const payload = {
         case_id,
-        disease_slug: profile.slug,
-        region: form.region,
-        lat,
-        lng,
-        syndrome: form.syndrome,
-        status: form.status,
-        age: form.age ? parseInt(form.age, 10) : null,
-        sex: form.sex || null,
-        symptoms: form.symptoms,
-        exposure: form.exposure.trim() || null,
-        reported_at: reportedAt,
-      });
-      if (error) throw error;
-
-      const newCase: Case = {
-        id: case_id,
-        diseaseSlug: profile.slug,
-        region: form.region,
-        lat,
-        lng,
-        date: reportedAt.slice(0, 10),
-        syndrome: form.syndrome,
-        status: form.status,
-        age: form.age ? parseInt(form.age, 10) : null,
-        sex: form.sex || null,
-        symptoms: form.symptoms,
-        exposure: form.exposure.trim() || null,
+        disease_slug: value.diseaseSlug,
+        region: value.region,
+        lat: value.lat,
+        lng: value.lng,
+        syndrome: value.syndrome,
+        status: value.status,
+        age: value.age,
+        sex: value.sex || null,
+        symptoms: value.symptoms,
+        exposure: value.exposure.trim() || null,
+        onset_date: value.onsetDate || null,
       };
-
-      queryClient.setQueryData<Case[]>(["hanta_cases"], (prev = []) => [
-        newCase,
-        ...prev.filter((c) => c.id !== newCase.id),
-      ]);
-
-      try {
-        localStorage.removeItem(DRAFT_STORAGE_KEY);
-      } catch {
-        // ignore
+      const { error } = await supabase.from("hanta_cases").insert(payload);
+      if (error) {
+        if (error.code !== "23505") throw error;
+        const existing = await supabase
+          .from("hanta_cases")
+          .select("*")
+          .eq("case_id", case_id)
+          .single();
+        const row = existing.data;
+        if (
+          !row ||
+          !Object.entries(payload).every(
+            ([k, v]) => JSON.stringify(row[k as keyof typeof row]) === JSON.stringify(v),
+          )
+        )
+          throw new Error(
+            "A previous save may have completed. Check the registry before submitting again.",
+          );
       }
-
+      clearDraft(owner);
+      void queryClient.invalidateQueries({ queryKey: ["hanta_cases"] });
       toast.success(`Case ${case_id} (${profile.shortName}) submitted to surveillance registry`);
       void navigate({ to: "/dashboard" });
     } catch (e: unknown) {
-      setErr(e instanceof Error ? e.message : String(e));
+      try {
+        storeDraft(owner, id(), form);
+        setDraftRestored(true);
+      } catch {
+        /* Keep the form in memory. */
+      }
+      setErr(
+        e instanceof Error ? e.message : "Unable to submit. Your entries are still available.",
+      );
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -272,23 +277,29 @@ function Intake() {
           {draftRestored && (
             <Banner
               status="info"
-              title="Saved draft restored from this browser"
+              title="Draft saved in this tab"
               description="Review the prefilled fields below or discard to start a fresh notification."
               endContent={
                 <Button
                   label="Discard draft"
                   variant="secondary"
                   size="sm"
+                  isDisabled={busy}
                   onClick={discardDraft}
                 />
               }
             />
           )}
 
+          {err && (
+            <section id="intake-error" tabIndex={-1} role="alert">
+              <Banner status="error" title="Check your notification" description={err} />
+            </section>
+          )}
           <Stepper
             label="Case intake progress"
             activeStep={step - 1}
-            onStepClick={(idx) => setStep(idx + 1)}
+            onStepClick={(idx) => goTo(idx + 1)}
           >
             {STEPS.map((s) => (
               <Step key={s.n} step={s.n - 1} label={s.label} />
@@ -408,7 +419,7 @@ function Intake() {
                     </MetadataListItem>
                     <MetadataListItem label="Syndrome">{form.syndrome}</MetadataListItem>
                     <MetadataListItem label="Symptom onset">
-                      {form.onsetDate || "Today"}
+                      {form.onsetDate || "Not recorded"}
                     </MetadataListItem>
                     <MetadataListItem label="Lab status">{form.status}</MetadataListItem>
                     <MetadataListItem label="Symptoms">{symptomLabels || "None"}</MetadataListItem>
@@ -416,14 +427,6 @@ function Intake() {
                       {form.exposure || "None recorded"}
                     </MetadataListItem>
                   </MetadataList>
-
-                  {err && (
-                    <Banner
-                      status="error"
-                      title="Validation or submission error"
-                      description={err}
-                    />
-                  )}
                 </VStack>
               )}
 
@@ -434,17 +437,18 @@ function Intake() {
                   label="Back"
                   variant="secondary"
                   isDisabled={step === 1}
-                  onClick={() => setStep((s) => Math.max(1, s - 1))}
+                  onClick={() => goTo(step - 1)}
                 />
 
                 <HStack gap={2} align="center">
-                  <Button label="Save draft" variant="ghost" onClick={saveDraft} />
+                  <Button
+                    label="Save draft"
+                    variant="ghost"
+                    isDisabled={busy}
+                    onClick={saveDraft}
+                  />
                   {step < 4 ? (
-                    <Button
-                      label="Continue"
-                      variant="primary"
-                      onClick={() => setStep((s) => Math.min(4, s + 1))}
-                    />
+                    <Button label="Continue" variant="primary" onClick={() => goTo(step + 1)} />
                   ) : (
                     <Button
                       label="Submit notification"
