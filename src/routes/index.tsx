@@ -31,6 +31,8 @@ import { Activity, ArrowRight, MapPin, Moon, Sun, TrendingUp } from "lucide-reac
 
 import { useCases, useRodents } from "@/hooks/use-surveillance";
 import { useAllDiseaseNowcasts } from "@/hooks/use-market-signals";
+import { useNow } from "@/hooks/use-now";
+import { inReportWindow } from "@/lib/time";
 import { useTheme } from "@/hooks/use-theme";
 import { getDiseaseProfile } from "@/lib/diseases";
 import { REGIONS } from "@/lib/mock-data";
@@ -45,7 +47,7 @@ export const Route = createFileRoute("/")({
 const SUBSYSTEMS = [
   {
     name: "Surveillance Overview",
-    cadence: "30s poll",
+    cadence: "Realtime + 60s refresh",
     contract: "30d / 90d multi-pathogen epidemic curves & regional incidence / 100k",
     href: "/dashboard",
     cta: "Open overview",
@@ -73,7 +75,7 @@ const SUBSYSTEMS = [
   },
   {
     name: "Infrastructure Diagnostics",
-    cadence: "30s probe",
+    cadence: "5 min probe · 30s refresh",
     contract: "Cron cadence, 220ms DB latency SLO & Yahoo Finance / Wikimedia / WHO probes",
     href: "/admin",
     cta: "Inspect ops",
@@ -105,10 +107,15 @@ function LandingPage() {
     [nowcasts],
   );
 
+  const now = useNow();
   const corridorRows = useMemo(() => {
     return REGIONS.map((region) => {
-      const regionCases = cases.filter((c) => c.region === region.name);
-      const regionSites = rodents.filter((r) => r.region === region.name);
+      const regionCases = cases.filter(
+        (c) => c.region === region.name && inReportWindow(c.date, 90, now),
+      );
+      const regionSites = rodents.filter(
+        (r) => r.region === region.name && inReportWindow(r.date, 90, now),
+      );
       const confirmed = regionCases.filter((c) => c.status === "Confirmed").length;
       const rate = region.pop > 0 ? (regionCases.length / region.pop) * 100_000 : 0;
       return {
@@ -121,7 +128,7 @@ function LandingPage() {
     })
       .sort((a, b) => b.rate - a.rate)
       .slice(0, 5);
-  }, [cases, rodents]);
+  }, [cases, rodents, now]);
 
   const recentCases = useMemo(() => cases.slice(0, 5), [cases]);
 
@@ -247,7 +254,7 @@ function LandingPage() {
                         <TableHeader>
                           <TableRow>
                             <TableHeaderCell>Corridor</TableHeaderCell>
-                            <TableHeaderCell>Cases</TableHeaderCell>
+                            <TableHeaderCell>Cases (90d)</TableHeaderCell>
                             <TableHeaderCell>Sentinel sites</TableHeaderCell>
                             <TableHeaderCell>Incidence / 100k</TableHeaderCell>
                           </TableRow>

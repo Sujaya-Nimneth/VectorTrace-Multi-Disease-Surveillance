@@ -1,3 +1,4 @@
+import { readPages, sinceDays } from "@/lib/pages";
 import { REGIONS } from "@/lib/mock-data";
 import { useNow } from "./use-now";
 import { withinWindow } from "@/lib/time";
@@ -52,26 +53,38 @@ const mapNowcast = (r: DbNowcastSignal): DiseaseNowcastSignal => ({
 
 async function fetchMarketBars(): Promise<MarketDailyBar[]> {
   if (isDemoMode()) return MOCK_MARKET_BARS;
-  const { data, error } = await supabase
-    .from("market_daily_bars")
-    .select("*")
-    .order("trade_date", { ascending: true })
-    .limit(2500);
-  if (error) throw new Error(`Failed to load market bars: ${error.message}`);
-  const rows = (data as DbMarketBar[]).map(mapMarketBar);
-  return rows;
+  const since = sinceDays(140);
+  const rows = await readPages<DbMarketBar>(
+    (from, to) =>
+      supabase
+        .from("market_daily_bars")
+        .select("*", { count: "exact" })
+        .gte("trade_date", since)
+        .order("trade_date", { ascending: false })
+        .order("ticker")
+        .range(from, to),
+    (r) => r.ticker + ":" + r.trade_date,
+  );
+  return rows.reverse().map(mapMarketBar);
 }
 
 async function fetchStoredNowcasts(): Promise<DiseaseNowcastSignal[]> {
   if (isDemoMode()) return [];
-  const { data, error } = await supabase
-    .from("disease_nowcast_signals")
-    .select("*")
-    .eq("source_version", "experimental-v1")
-    .order("signal_date", { ascending: false })
-    .limit(300);
-  if (error) throw new Error(`Failed to load nowcast signals: ${error.message}`);
-  return (data as DbNowcastSignal[]).map(mapNowcast);
+  const since = sinceDays(3);
+  const rows = await readPages<DbNowcastSignal>(
+    (from, to) =>
+      supabase
+        .from("disease_nowcast_signals")
+        .select("*", { count: "exact" })
+        .eq("source_version", "experimental-v1")
+        .gte("signal_date", since)
+        .order("signal_date", { ascending: false })
+        .order("disease_slug")
+        .order("region")
+        .range(from, to),
+    (r) => JSON.stringify([r.signal_date, r.disease_slug, r.region]),
+  );
+  return rows.map(mapNowcast);
 }
 
 async function fetchBasketMappings() {
