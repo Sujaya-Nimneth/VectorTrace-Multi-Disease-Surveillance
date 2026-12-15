@@ -340,7 +340,7 @@ export function MapView() {
     const lat = selectedCase.lat;
     const lng = selectedCase.lng;
     const radiusKm = getDiseaseProfile(selectedCase.diseaseSlug).proximityRadiusKm;
-    return rodents
+    return visibleRodents
       .filter(isPlottable)
       .map((site) => ({
         site,
@@ -348,7 +348,7 @@ export function MapView() {
       }))
       .filter((entry) => entry.distanceKm <= radiusKm)
       .sort((a, b) => a.distanceKm - b.distanceKm);
-  }, [selectedCase, rodents]);
+  }, [selectedCase, visibleRodents]);
 
   const showCases = activeLayers.includes("cases");
   const showRodents = activeLayers.includes("rodents");
@@ -588,8 +588,8 @@ export function MapView() {
                 <VStack gap={2}>
                   <Banner
                     status="warning"
-                    title={`${nearbyRodents.length} positive ${selectedProfile.sentinelSingular.toLowerCase()}(s) within ${proximityKm} km`}
-                    description={`Coordinates intersect active ${selectedProfile.shortName} (${selectedProfile.category}) monitoring radius.`}
+                    title={`${nearbyRodents.length} nearby sites within ${proximityKm} km`}
+                    description="Includes visible sites regardless of test results."
                   />
                   <List edge="outset" density="compact">
                     {nearbyRodents.map(({ site, distanceKm }) => (
@@ -611,7 +611,7 @@ export function MapView() {
                 <EmptyState
                   isCompact
                   title={`No sentinels within ${proximityKm} km`}
-                  description={`No recorded ${selectedProfile.sentinelLabel.toLowerCase()} fall inside the ${proximityKm} km monitoring radius of this case.`}
+                  description={`No visible sites fall inside the ${proximityKm} km monitoring radius of this case.`}
                 />
               )}
             </VStack>

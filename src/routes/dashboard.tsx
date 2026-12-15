@@ -50,7 +50,7 @@ function DashboardPage() {
     error: rodentsError,
     refetch: refetchRodents,
   } = useRodents(disease);
-  const { data: allNowcasts } = useAllDiseaseNowcasts();
+  const { data: allNowcasts, error: signalError, refetch: retrySignals } = useAllDiseaseNowcasts();
   const now = useNow();
 
   const activeProfile = disease === "all" ? null : getDiseaseProfile(disease);
@@ -179,6 +179,9 @@ function DashboardPage() {
             />
           )}
 
+          {signalError && (
+            <QueryError what="experimental forecast" error={signalError} onRetry={retrySignals} />
+          )}
           {topForecast && topForecast.nowcast.compositeOutbreakRisk >= 60 && (
             <Banner
               status={topForecast.nowcast.compositeOutbreakRisk >= 75 ? "error" : "warning"}

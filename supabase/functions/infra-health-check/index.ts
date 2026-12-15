@@ -109,7 +109,7 @@ Deno.serve(async (req) => {
           error_message: c.error_message,
         })),
       );
-      if (error) console.error("Failed to record API uptime", error);
+      if (error) throw new Error("Unable to persist API uptime: " + error.message);
     }
 
     const dbStart = Date.now();
@@ -144,7 +144,8 @@ Deno.serve(async (req) => {
       pool_max: poolMax,
       source,
     });
-    if (metricsError) console.error("Failed to record DB metrics", metricsError);
+    if (metricsError)
+      throw new Error("Unable to persist database metrics: " + metricsError.message);
 
     return Response.json({ ok: true, apiChecks: apiChecks.length });
   } catch (e) {

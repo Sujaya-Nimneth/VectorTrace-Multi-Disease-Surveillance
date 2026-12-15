@@ -385,7 +385,8 @@ Deno.serve(async (req) => {
       }));
     if (alerts.length) {
       const { error: alertError } = await supabase.from("hanta_alerts").insert(alerts);
-      if (alertError) console.error("Failed to insert alerts", alertError);
+      if (alertError)
+        throw new Error("Partial write · notification storage failed: " + alertError.message);
     }
 
     try {

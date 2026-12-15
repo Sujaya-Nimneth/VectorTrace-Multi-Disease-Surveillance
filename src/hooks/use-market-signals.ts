@@ -42,7 +42,7 @@ const mapMarketBar = (r: DbMarketBar): MarketDailyBar => ({
 });
 
 const mapNowcast = (r: DbNowcastSignal): DiseaseNowcastSignal => ({
-  diseaseSlug: isDiseaseSlug(r.disease_slug) ? r.disease_slug : "hantavirus",
+  diseaseSlug: r.disease_slug as DiseaseSlug,
   region: r.region,
   signalDate: r.signal_date,
   pharmaBasketZScore: Number(r.pharma_basket_zscore),
@@ -84,6 +84,8 @@ async function fetchStoredNowcasts(): Promise<DiseaseNowcastSignal[]> {
         .range(from, to),
     (r) => JSON.stringify([r.signal_date, r.disease_slug, r.region]),
   );
+  if (rows.some((row) => !isDiseaseSlug(row.disease_slug)))
+    throw new Error("Unknown signal source.");
   return rows.map(mapNowcast);
 }
 
@@ -99,8 +101,10 @@ async function fetchBasketMappings() {
     supabase.from("pharma_tickers").select("*"),
   ]);
   if (mapRes.error || tickRes.error) throw new Error("Unable to load basket configuration.");
+  if (mapRes.data.some((m) => !isDiseaseSlug(m.disease_slug)))
+    throw new Error("Unknown basket configuration.");
   const dbMappings = (mapRes.data as DbMapping[]).map((m) => ({
-    diseaseSlug: isDiseaseSlug(m.disease_slug) ? m.disease_slug : ("hantavirus" as DiseaseSlug),
+    diseaseSlug: m.disease_slug as DiseaseSlug,
     ticker: m.ticker,
     weight: Number(m.weight),
     leadRole: m.lead_role,

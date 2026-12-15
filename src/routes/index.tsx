@@ -130,7 +130,10 @@ function LandingPage() {
       .slice(0, 5);
   }, [cases, rodents, now]);
 
-  const recentCases = useMemo(() => cases.slice(0, 5), [cases]);
+  const recentCases = useMemo(
+    () => cases.filter((c) => inReportWindow(c.date, 90, now)).slice(0, 5),
+    [cases, now],
+  );
 
   return (
     <Layout height="auto" padding={0}>
