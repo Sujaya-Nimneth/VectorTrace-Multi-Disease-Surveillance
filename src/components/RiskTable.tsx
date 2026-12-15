@@ -21,7 +21,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { ArrowDown, ArrowUp, ArrowUpDown, Download } from "lucide-react";
 
-import { useCases } from "@/hooks/use-surveillance";
+import { useReportCounts } from "@/hooks/use-surveillance";
 import { useDiseaseFilter } from "@/hooks/use-disease-filter";
 import { useNow } from "@/hooks/use-now";
 import { REGIONS } from "@/lib/mock-data";
@@ -39,7 +39,7 @@ const WINDOWS = [
 
 export function RiskTable() {
   const { disease } = useDiseaseFilter();
-  const { data: CASES, loading, error, refetch } = useCases(disease);
+  const { data: CASES, loading, error, refetch } = useReportCounts(disease);
   const now = useNow();
   const [windowDays, setWindowDays] = useState<number>(90);
   const [regionFilter, setRegionFilter] = useState<string>("all");
@@ -54,8 +54,10 @@ export function RiskTable() {
         const cases = CASES.filter(
           (c) => c.region === r.name && inReportWindow(c.date, windowDays, now),
         );
-        const total = cases.length;
-        const confirmed = cases.filter((c) => c.status === "Confirmed").length;
+        const total = cases.reduce((n, c) => n + c.total, 0);
+        const confirmed = cases
+          .filter((c) => c.status === "Confirmed")
+          .reduce((n, c) => n + c.total, 0);
         const rate = r.pop > 0 ? (total / r.pop) * 100_000 : 0;
         const tier = rate >= 2 ? "High" : rate >= 1 ? "Moderate" : "Low";
         return { region: r.name, pop: r.pop, total, confirmed, rate, tier };

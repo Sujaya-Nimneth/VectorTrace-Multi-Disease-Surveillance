@@ -453,7 +453,16 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      daily_report_counts: {
+        Row: {
+          date: string;
+          region: string;
+          disease_slug: string;
+          status: Database["public"]["Enums"]["case_status"];
+          total: number;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
       has_role: {

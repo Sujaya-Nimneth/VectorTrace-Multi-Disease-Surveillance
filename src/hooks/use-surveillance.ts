@@ -91,12 +91,13 @@ async function fetchCases(): Promise<Case[]> {
   if (isDemoMode()) return MOCK_CASES;
   const { data: sessionData } = await supabase.auth.getSession();
   const table = sessionData.session ? "hanta_cases" : "hanta_cases_public";
+  const since = sinceDays(140);
   const rows = await readPages<DbCase>(
     (from, to) =>
       supabase
         .from(table)
         .select("*", { count: "exact" })
-        .gte("reported_at", sinceDays(366))
+        .gte("reported_at", since)
         .order("reported_at", { ascending: false })
         .order("id")
         .range(from, to),
@@ -106,12 +107,13 @@ async function fetchCases(): Promise<Case[]> {
 }
 async function fetchRodents(): Promise<RodentSite[]> {
   if (isDemoMode()) return MOCK_RODENTS;
+  const since = sinceDays(90);
   const rows = await readPages<DbRodent>(
     (from, to) =>
       supabase
         .from("rodent_sites")
         .select("*", { count: "exact" })
-        .gte("sampled_at", sinceDays(90))
+        .gte("sampled_at", since)
         .order("sampled_at", { ascending: false })
         .order("id")
         .range(from, to),
@@ -221,4 +223,40 @@ export function useAlerts(diseaseFilter: DiseaseFilter = "all") {
   });
 
   return { data: data ?? [], loading: isPending, error, refetch };
+}
+
+export function useReportCounts(filter: DiseaseFilter) {
+  useRealtime("hanta_cases");
+  const query = useQuery({
+    queryKey: ["hanta_cases", "daily", filter],
+    refetchInterval: isDemoMode() ? false : 60000,
+    staleTime: 60000,
+    queryFn: async () => {
+      if (isDemoMode())
+        return filterByDisease(MOCK_CASES, filter).map((c) => ({
+          date: c.date,
+          region: c.region,
+          status: c.status,
+          total: 1,
+        }));
+      return readPages<Tables<"daily_report_counts">>(
+        (from, to) => {
+          const base = supabase.from("daily_report_counts").select("*", { count: "exact" });
+          return (filter === "all" ? base : base.eq("disease_slug", filter))
+            .order("date", { ascending: false })
+            .order("region")
+            .order("disease_slug")
+            .order("status")
+            .range(from, to);
+        },
+        (r) => JSON.stringify([r.date, r.region, r.disease_slug, r.status]),
+      );
+    },
+  });
+  return {
+    data: query.data ?? [],
+    loading: query.isPending,
+    error: query.error,
+    refetch: query.refetch,
+  };
 }

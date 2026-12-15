@@ -19,7 +19,7 @@ import { EpidemicCurve } from "@/components/EpidemicCurve";
 import { AlertsFeed } from "@/components/AlertsFeed";
 import { RiskTable } from "@/components/RiskTable";
 import { QueryError } from "@/components/QueryError";
-import { useCases, useRodents } from "@/hooks/use-surveillance";
+import { useReportCounts, useRodents } from "@/hooks/use-surveillance";
 import { useDiseaseFilter } from "@/hooks/use-disease-filter";
 import { useAllDiseaseNowcasts } from "@/hooks/use-market-signals";
 import { getDiseaseProfile } from "@/lib/diseases";
@@ -43,7 +43,7 @@ function DashboardPage() {
     loading: casesLoading,
     error: casesError,
     refetch: refetchCases,
-  } = useCases(disease);
+  } = useReportCounts(disease);
   const {
     data: rodents = [],
     loading: rodentsLoading,
@@ -67,6 +67,7 @@ function DashboardPage() {
   }, [allNowcasts, disease]);
 
   const metrics = useMemo(() => {
+    const sum = (rows: typeof cases) => rows.reduce((total, row) => total + row.total, 0);
     const inWindow = (iso: string, minDays: number, maxDays: number) => {
       const offset = Math.max(0, minDays);
       return inReportWindow(iso, maxDays - offset, now, offset);
@@ -91,20 +92,20 @@ function DashboardPage() {
     const prior30Pending = pendingCases.filter((c) => inWindow(c.date, 30, 60));
 
     const yearStart = Date.UTC(new Date(now).getUTCFullYear(), 0, 1);
-    const ytdConfirmed = confirmedCases.filter(
-      (c) => +new Date(c.date) >= yearStart && +new Date(c.date) <= now,
-    ).length;
+    const ytdConfirmed = sum(
+      confirmedCases.filter((c) => +new Date(c.date) >= yearStart && +new Date(c.date) <= now),
+    );
 
     const regionCounts = last30Cases.reduce<Record<string, number>>((acc, c) => {
-      acc[c.region] = (acc[c.region] ?? 0) + 1;
+      acc[c.region] = (acc[c.region] ?? 0) + c.total;
       return acc;
     }, {});
     const topRegion = Object.entries(regionCounts).sort((a, b) => b[1] - a[1])[0];
 
     return {
       active: {
-        value: last30Cases.length,
-        delta: delta(last30Cases.length, prior30Cases.length),
+        value: sum(last30Cases),
+        delta: delta(sum(last30Cases), sum(prior30Cases)),
       },
       rodents: {
         value: last30Rodents.length,
@@ -112,14 +113,14 @@ function DashboardPage() {
       },
       ytd: {
         value: ytdConfirmed,
-        delta: delta(last30Confirmed.length, prior30Confirmed.length),
+        delta: delta(sum(last30Confirmed), sum(prior30Confirmed)),
       },
       pending: {
-        value: last30Pending.length,
-        delta: delta(last30Pending.length, prior30Pending.length),
+        value: sum(last30Pending),
+        delta: delta(sum(last30Pending), sum(prior30Pending)),
       },
       leadFinding: topRegion
-        ? `${topRegion[0]} accounts for ${topRegion[1]} of ${last30Cases.length} ${activeProfile ? `${activeProfile.shortName} ` : ""}notifications in the last 30 days.`
+        ? `${topRegion[0]} accounts for ${topRegion[1]} of ${sum(last30Cases)} ${activeProfile ? `${activeProfile.shortName} ` : ""}notifications in the last 30 days.`
         : `Monitoring 6 regional corridors across ${activeProfile ? activeProfile.name : "multi-pathogen sentinel and bio-financial"} feeds.`,
     };
   }, [cases, rodents, now, activeProfile]);
