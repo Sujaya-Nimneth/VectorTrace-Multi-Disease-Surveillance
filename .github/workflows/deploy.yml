@@ -35,6 +35,9 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Formatting
+        run: npm run format:check
+
       - name: Lint
         run: npm run lint
 
@@ -56,9 +59,41 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Check Astryx source and output
+        run: npx astryx doctor --built .
+
       - name: Upload build output
         uses: actions/upload-artifact@v7
         with:
           name: dist
           path: .cloudflare/output/
           retention-days: 1
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WEB_PORT: "127.0.0.1:18753"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.23
+      - name: Type check Edge Functions
+        run: npx --yes deno@2.9.9 check --no-lock supabase/functions/*/index.ts
+      - name: Exercise migration delta in disposable PostgreSQL
+        run: sh scripts/test-migrations.sh
+      - name: Smoke test demo server
+        run: |
+          docker compose up -d --build --wait --wait-timeout 90
+          sh scripts/smoke-selfhost.sh
+      - name: Smoke test configured server with dummy public settings
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+        run: |
+          docker compose up -d --build --wait --wait-timeout 90
+          sh scripts/smoke-selfhost.sh http://127.0.0.1:18753 configured
+      - name: Tear down smoke test
+        if: always()
+        run: docker compose down
