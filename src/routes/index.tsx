@@ -218,7 +218,7 @@ function LandingPage() {
                   </MetadataList>
                 </VStack>
 
-                <Card padding={5} data-ui="live-surveillance-preview">
+                <Card padding={5} data-ui="surveillance-preview">
                   <VStack gap={4}>
                     <HStack justify="between" align="center" gap={3} wrap="wrap">
                       <HStack gap={2} align="center">
@@ -324,7 +324,8 @@ function LandingPage() {
                               </TableCell>
                               <TableCell>
                                 <Text type="body" hasTabularNumbers color="secondary">
-                                  +{nowcast.optimalLeadDays}d
+                                  {nowcast.optimalLeadDays > 0 ? "+" : ""}
+                                  {nowcast.optimalLeadDays}d
                                 </Text>
                               </TableCell>
                               <TableCell>

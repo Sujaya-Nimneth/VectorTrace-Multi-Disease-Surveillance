@@ -83,7 +83,7 @@ function PredictionsPage() {
               variant="secondary"
               size="md"
               icon={<Icon icon={MapPin} size="sm" />}
-              href={`/map`}
+              href={`/map?disease=${activeSlug}`}
             />
           </HStack>
         </HStack>

@@ -71,16 +71,16 @@ function createSentinelIcon(shapeSvg: string) {
 
 const SENTINEL_ICONS: Record<SentinelType, L.DivIcon> = {
   rodent_trap: createSentinelIcon(
-    `<polygon points="10,2 18,16 2,16" fill="#0d9488" stroke="#f8fafc" stroke-width="1.5"/>`,
+    `<polygon points="10,2 18,16 2,16" fill="var(--color-data-teal-4)" stroke="var(--color-background-card)" stroke-width="1.5"/>`,
   ),
   mosquito_ovitrap: createSentinelIcon(
-    `<rect x="4" y="4" width="12" height="12" rx="2" fill="#0284c7" stroke="#f8fafc" stroke-width="1.5"/>`,
+    `<rect x="4" y="4" width="12" height="12" rx="2" fill="var(--color-data-blue-4)" stroke="var(--color-background-card)" stroke-width="1.5"/>`,
   ),
   avian_sentinel: createSentinelIcon(
-    `<polygon points="10,2 18,10 10,18 2,10" fill="#d97706" stroke="#f8fafc" stroke-width="1.5"/>`,
+    `<polygon points="10,2 18,10 10,18 2,10" fill="var(--color-data-orange-4)" stroke="var(--color-background-card)" stroke-width="1.5"/>`,
   ),
   wastewater_node: createSentinelIcon(
-    `<polygon points="10,2 17,6 17,14 10,18 3,14 3,6" fill="#7c3aed" stroke="#f8fafc" stroke-width="1.5"/>`,
+    `<polygon points="10,2 17,6 17,14 10,18 3,14 3,6" fill="var(--color-data-purple-4)" stroke="var(--color-background-card)" stroke-width="1.5"/>`,
   ),
 };
 
@@ -92,11 +92,16 @@ function HeatLayer({ points }: { points: [number, number, number][] }) {
     const Lheat = L as LeafletWithHeat;
     if (!Lheat.heatLayer) return;
     if (!layerRef.current) {
+      const colors = getComputedStyle(map.getContainer());
       layerRef.current = Lheat.heatLayer(points, {
         radius: 28,
         blur: 20,
         maxZoom: 11,
-        gradient: { 0.2: "#0d9488", 0.55: "#f59e0b", 0.9: "#dc2626" },
+        gradient: {
+          0.2: colors.getPropertyValue("--color-data-teal-4").trim(),
+          0.55: colors.getPropertyValue("--color-data-orange-4").trim(),
+          0.9: colors.getPropertyValue("--color-data-red-4").trim(),
+        },
       }).addTo(map);
     } else {
       layerRef.current.setLatLngs(points);
@@ -158,14 +163,18 @@ const CaseDot = memo(function CaseDot({
   onSelect: (c: Case) => void;
 }) {
   const fillColor =
-    c.status === "Confirmed" ? "#dc2626" : c.status === "Suspected" ? "#d97706" : "#2563eb";
+    c.status === "Confirmed"
+      ? "var(--color-data-red-4)"
+      : c.status === "Suspected"
+        ? "var(--color-data-orange-4)"
+        : "var(--color-data-blue-4)";
 
   return (
     <CircleMarker
       center={[c.lat, c.lng]}
       radius={isSelected ? 8 : 6}
       pathOptions={{
-        color: isSelected ? "#ffffff" : "#f8fafc",
+        color: isSelected ? "var(--color-text-primary)" : "var(--color-background-card)",
         weight: isSelected ? 2.5 : 1.5,
         fillColor,
         fillOpacity: 0.9,
@@ -470,10 +479,10 @@ export function MapView() {
                   center={[selectedCase.lat, selectedCase.lng]}
                   radius={proximityKm * 1000}
                   pathOptions={{
-                    color: selectedProfile?.chartColor ?? "#0d9488",
+                    color: selectedProfile?.chartColor ?? "var(--color-data-teal-4)",
                     weight: 1.5,
                     dashArray: "4 4",
-                    fillColor: selectedProfile?.chartColor ?? "#0d9488",
+                    fillColor: selectedProfile?.chartColor ?? "var(--color-data-teal-4)",
                     fillOpacity: 0.08,
                   }}
                 />
