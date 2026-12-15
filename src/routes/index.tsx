@@ -16,7 +16,8 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { QueryError } from "@/components/QueryError";
+import { isDemoMode } from "@/lib/demo-mode";
 import { Token } from "@astryxdesign/core/Token";
 import {
   Table,
@@ -81,11 +82,21 @@ const SUBSYSTEMS = [
 
 function LandingPage() {
   const { theme, toggle } = useTheme();
-  const { data: cases = [] } = useCases();
-  const { data: rodents = [] } = useRodents();
-  const { data: nowcasts } = useAllDiseaseNowcasts();
+  const casesQuery = useCases();
+  const cases = casesQuery.data;
+  const sitesQuery = useRodents();
+  const rodents = sitesQuery.data;
   const [previewTab, setPreviewTab] = useState<"corridors" | "forecast" | "cases">("corridors");
 
+  const forecast = useAllDiseaseNowcasts(previewTab === "forecast");
+  const nowcasts = forecast.data;
+  const active = previewTab === "forecast" ? forecast : casesQuery;
+  const sitesNeeded = previewTab === "corridors";
+  const loading = active.loading || (sitesNeeded && sitesQuery.loading);
+  const error =
+    active.error ||
+    (sitesNeeded && sitesQuery.error) ||
+    (previewTab === "forecast" && !nowcasts.length ? "Current forecast inputs unavailable." : null);
   const forecastRows = useMemo(
     () =>
       [...nowcasts]
@@ -204,8 +215,9 @@ function LandingPage() {
                   <VStack gap={4}>
                     <HStack justify="between" align="center" gap={3} wrap="wrap">
                       <HStack gap={2} align="center">
-                        <StatusDot variant="success" label="Live surveillance preview" isPulsing />
-                        <Heading level={2}>Live Corridor Snapshot</Heading>
+                        <Heading level={2}>
+                          {isDemoMode() ? "Demo · Sample data" : "Corridor snapshot"}
+                        </Heading>
                       </HStack>
                       <SegmentedControl
                         label="Preview dataset"
@@ -214,12 +226,23 @@ function LandingPage() {
                         onChange={(v) => setPreviewTab(v as "corridors" | "forecast" | "cases")}
                       >
                         <SegmentedControlItem value="corridors" label="Corridors" />
-                        <SegmentedControlItem value="forecast" label="Risk forecast" />
+                        <SegmentedControlItem value="forecast" label="Experimental forecast" />
                         <SegmentedControlItem value="cases" label="Recent cases" />
                       </SegmentedControl>
                     </HStack>
 
-                    {previewTab === "corridors" ? (
+                    {loading ? (
+                      <Text>Loading snapshot…</Text>
+                    ) : error ? (
+                      <QueryError
+                        what="snapshot"
+                        error={error}
+                        onRetry={() => {
+                          void active.refetch();
+                          if (sitesNeeded) void sitesQuery.refetch();
+                        }}
+                      />
+                    ) : previewTab === "corridors" ? (
                       <Table density="compact" dividers="rows" hasHover>
                         <TableHeader>
                           <TableRow>

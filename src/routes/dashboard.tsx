@@ -59,7 +59,7 @@ function DashboardPage() {
   const topForecast = useMemo(() => {
     if (allNowcasts.length === 0) return null;
     if (disease !== "all") {
-      return allNowcasts.find((n) => n.disease.slug === disease) ?? allNowcasts[0];
+      return allNowcasts.find((n) => n.disease.slug === disease) ?? null;
     }
     return [...allNowcasts].sort(
       (a, b) => b.nowcast.compositeOutbreakRisk - a.nowcast.compositeOutbreakRisk,
@@ -177,8 +177,8 @@ function DashboardPage() {
           {topForecast && topForecast.nowcast.compositeOutbreakRisk >= 60 && (
             <Banner
               status={topForecast.nowcast.compositeOutbreakRisk >= 75 ? "error" : "warning"}
-              title={`${topForecast.disease.name}: ${topForecast.nowcast.compositeOutbreakRisk.toFixed(0)}/100 composite bio-financial risk (${topForecast.nowcast.riskTier})`}
-              description={`Leading ${topForecast.disease.shortName} basket (${topForecast.leadTickers.join(", ")}) shows ${topForecast.nowcast.latestCar7d * 100 >= 0 ? "+" : ""}${(topForecast.nowcast.latestCar7d * 100).toFixed(1)}% 7-day abnormal alpha at +${topForecast.nowcast.optimalLeadDays}d lead window.`}
+              title={`${topForecast.disease.name}: ${topForecast.nowcast.compositeOutbreakRisk.toFixed(0)}/100 experimental composite risk (${topForecast.nowcast.riskTier})`}
+              description={`Leading ${topForecast.disease.shortName} basket (${topForecast.leadTickers.join(", ")}) shows ${topForecast.nowcast.latestCar7d * 100 >= 0 ? "+" : ""}${(topForecast.nowcast.latestCar7d * 100).toFixed(1)}% 7-day abnormal alpha at ${topForecast.nowcast.optimalLeadDays}d lead window.`}
               endContent={
                 <Button
                   label="Inspect predictor"

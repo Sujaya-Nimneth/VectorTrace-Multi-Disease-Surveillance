@@ -1,7 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { SideNav, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
 import { HStack } from "@astryxdesign/core/HStack";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { isDemoMode } from "@/lib/demo-mode";
 import { Text } from "@astryxdesign/core/Text";
 import { Activity, FilePlus2, MapPin, Server, TrendingUp } from "lucide-react";
 import { useRoles } from "@/hooks/use-roles";
@@ -16,8 +16,9 @@ export function Sidebar() {
       aria-label="Surveillance navigation"
       footer={
         <HStack gap={2} align="center" paddingInline={2} paddingBlock={1}>
-          <StatusDot variant="success" label="Surveillance feed active" isPulsing />
-          <Text type="supporting">Multi-Pathogen · Bio-Signals</Text>
+          <Text type="supporting">
+            {isDemoMode() ? "Demo · Sample data" : "Multi-Pathogen · Bio-Signals"}
+          </Text>
         </HStack>
       }
     >
