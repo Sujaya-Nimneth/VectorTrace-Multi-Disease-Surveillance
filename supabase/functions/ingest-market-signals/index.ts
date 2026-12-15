@@ -331,10 +331,11 @@ Deno.serve(async (req) => {
           wiki_attention_zscore: wikiZ,
           climate_suitability_score: climateScore,
           composite_outbreak_risk: risk,
-          optimal_lead_days: -9,
-          lag_correlation_r: 0.62,
-          forecast_cases_7d: Number((risk / 12).toFixed(2)),
-          forecast_cases_14d: Number((risk / 5.5).toFixed(2)),
+          source_version: "experimental-v1",
+          optimal_lead_days: null,
+          lag_correlation_r: null,
+          forecast_cases_7d: null,
+          forecast_cases_14d: null,
         });
       }
 

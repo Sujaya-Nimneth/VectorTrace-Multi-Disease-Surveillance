@@ -58,10 +58,6 @@ export type DiseaseNowcastSignal = {
   wikiAttentionZScore: number;
   climateSuitabilityScore: number;
   compositeOutbreakRisk: number;
-  optimalLeadDays: number;
-  lagCorrelationR: number;
-  forecastCases7d: number;
-  forecastCases14d: number;
 };
 
 export type TickerSignalSummary = {

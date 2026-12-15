@@ -58,7 +58,7 @@ export function PharmaBasketTable({
         "Weight",
         "Last Price",
         "7D Return",
-        "7D Market-Neutral Alpha",
+        "Latest 7D Market-Neutral Alpha",
         "Volume Z-Score",
         "Signal",
       ],
@@ -86,7 +86,8 @@ export function PharmaBasketTable({
             <Heading level={2}>{diseaseName} Pharma &amp; Diagnostics Basket</Heading>
             <Text type="supporting">
               Market-neutral abnormal returns (net of SPY/XBI) and 30-day volume anomalies per
-              supply-chain tier
+              supply-chain tier. Prices and metrics use the latest session. Signal labels reflect
+              peaks over 12 sessions.
             </Text>
           </VStack>
         </HStack>
@@ -150,7 +151,7 @@ export function PharmaBasketTable({
                   Wt
                 </HStack>
               </TableHeaderCell>
-              <TableHeaderCell>Implied Signal</TableHeaderCell>
+              <TableHeaderCell>12-session signal</TableHeaderCell>
             </TableRow>
           </TableHeader>
           <TableBody>

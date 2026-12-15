@@ -48,10 +48,6 @@ const mapNowcast = (r: DbNowcastSignal): DiseaseNowcastSignal => ({
   wikiAttentionZScore: Number(r.wiki_attention_zscore),
   climateSuitabilityScore: Number(r.climate_suitability_score),
   compositeOutbreakRisk: Number(r.composite_outbreak_risk),
-  optimalLeadDays: Number(r.optimal_lead_days),
-  lagCorrelationR: Number(r.lag_correlation_r),
-  forecastCases7d: Number(r.forecast_cases_7d),
-  forecastCases14d: Number(r.forecast_cases_14d),
 });
 
 async function fetchMarketBars(): Promise<MarketDailyBar[]> {
@@ -71,6 +67,7 @@ async function fetchStoredNowcasts(): Promise<DiseaseNowcastSignal[]> {
   const { data, error } = await supabase
     .from("disease_nowcast_signals")
     .select("*")
+    .eq("source_version", "experimental-v1")
     .order("signal_date", { ascending: false })
     .limit(300);
   if (error) throw new Error(`Failed to load nowcast signals: ${error.message}`);
