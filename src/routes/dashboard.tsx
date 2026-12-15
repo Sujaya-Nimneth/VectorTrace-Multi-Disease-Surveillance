@@ -24,7 +24,7 @@ import { useDiseaseFilter } from "@/hooks/use-disease-filter";
 import { useAllDiseaseNowcasts } from "@/hooks/use-market-signals";
 import { getDiseaseProfile } from "@/lib/diseases";
 import { useNow } from "@/hooks/use-now";
-import { DAY_MS } from "@/lib/time";
+import { inReportWindow } from "@/lib/time";
 
 export const Route = createFileRoute("/dashboard")({ component: DashboardPage });
 
@@ -68,30 +68,32 @@ function DashboardPage() {
 
   const metrics = useMemo(() => {
     const inWindow = (iso: string, minDays: number, maxDays: number) => {
-      const d = (now - +new Date(iso)) / DAY_MS;
-      return d > minDays && d <= maxDays;
+      const offset = Math.max(0, minDays);
+      return inReportWindow(iso, maxDays - offset, now, offset);
     };
     const delta = (curr: number, prev: number): number | null => {
       if (prev === 0) return curr === 0 ? 0 : null;
       return Math.round(((curr - prev) / prev) * 100);
     };
 
-    const last30Cases = cases.filter((c) => inWindow(c.date, -1, 30));
+    const last30Cases = cases.filter((c) => inWindow(c.date, 0, 30));
     const prior30Cases = cases.filter((c) => inWindow(c.date, 30, 60));
 
-    const last30Rodents = rodents.filter((r) => inWindow(r.date, -1, 30));
+    const last30Rodents = rodents.filter((r) => inWindow(r.date, 0, 30));
     const prior30Rodents = rodents.filter((r) => inWindow(r.date, 30, 60));
 
     const confirmedCases = cases.filter((c) => c.status === "Confirmed");
-    const last30Confirmed = confirmedCases.filter((c) => inWindow(c.date, -1, 30));
+    const last30Confirmed = confirmedCases.filter((c) => inWindow(c.date, 0, 30));
     const prior30Confirmed = confirmedCases.filter((c) => inWindow(c.date, 30, 60));
 
     const pendingCases = cases.filter((c) => c.status === "Pending");
-    const last30Pending = pendingCases.filter((c) => inWindow(c.date, -1, 30));
+    const last30Pending = pendingCases.filter((c) => inWindow(c.date, 0, 30));
     const prior30Pending = pendingCases.filter((c) => inWindow(c.date, 30, 60));
 
-    const yearStart = new Date(new Date(now).getFullYear(), 0, 1).getTime();
-    const ytdConfirmed = confirmedCases.filter((c) => +new Date(c.date) >= yearStart).length;
+    const yearStart = Date.UTC(new Date(now).getUTCFullYear(), 0, 1);
+    const ytdConfirmed = confirmedCases.filter(
+      (c) => +new Date(c.date) >= yearStart && +new Date(c.date) <= now,
+    ).length;
 
     const regionCounts = last30Cases.reduce<Record<string, number>>((acc, c) => {
       acc[c.region] = (acc[c.region] ?? 0) + 1;
@@ -105,7 +107,7 @@ function DashboardPage() {
         delta: delta(last30Cases.length, prior30Cases.length),
       },
       rodents: {
-        value: last30Rodents.length > 0 ? last30Rodents.length : rodents.length,
+        value: last30Rodents.length,
         delta: delta(last30Rodents.length, prior30Rodents.length),
       },
       ytd: {
@@ -113,7 +115,7 @@ function DashboardPage() {
         delta: delta(last30Confirmed.length, prior30Confirmed.length),
       },
       pending: {
-        value: pendingCases.length,
+        value: last30Pending.length,
         delta: delta(last30Pending.length, prior30Pending.length),
       },
       leadFinding: topRegion
@@ -133,7 +135,9 @@ function DashboardPage() {
             <Heading level={1}>
               {activeProfile ? `${activeProfile.name} Surveillance` : "Surveillance Overview"}
             </Heading>
-            <Text type="supporting">{metrics.leadFinding}</Text>
+            <Text type="supporting">
+              {loading || queryError ? "Reporting calendar · UTC" : metrics.leadFinding}
+            </Text>
           </VStack>
           <HStack gap={2} align="center" wrap="wrap">
             <Button
@@ -191,43 +195,46 @@ function DashboardPage() {
             />
           )}
 
-          <Card padding={5}>
-            {loading ? (
-              <Grid columns={{ minWidth: 180, max: 4, repeat: "fit" }} gap={5}>
-                {[0, 1, 2, 3].map((i) => (
-                  <Skeleton key={i} width="100%" height={84} index={i} />
-                ))}
-              </Grid>
-            ) : (
-              <Grid columns={{ minWidth: 180, max: 4, repeat: "fit" }} gap={5}>
-                <MetricCard
-                  label="Active notifications (30d)"
-                  value={String(metrics.active.value)}
-                  delta={metrics.active.delta}
-                  tone="alert"
-                />
-                <MetricCard
-                  label={activeProfile ? activeProfile.sentinelLabel : "Active sentinel sites"}
-                  value={String(metrics.rodents.value)}
-                  delta={metrics.rodents.delta}
-                  tone="warning"
-                  invertDelta
-                />
-                <MetricCard
-                  label="YTD confirmed cases"
-                  value={String(metrics.ytd.value)}
-                  delta={metrics.ytd.delta}
-                  tone="info"
-                />
-                <MetricCard
-                  label="Pending lab confirmation"
-                  value={String(metrics.pending.value)}
-                  delta={metrics.pending.delta}
-                  tone="teal"
-                />
-              </Grid>
-            )}
-          </Card>
+          {!queryError && (
+            <Card padding={5}>
+              {loading ? (
+                <Grid columns={{ minWidth: 180, max: 4, repeat: "fit" }} gap={5}>
+                  {[0, 1, 2, 3].map((i) => (
+                    <Skeleton key={i} width="100%" height={84} index={i} />
+                  ))}
+                </Grid>
+              ) : (
+                <Grid columns={{ minWidth: 180, max: 4, repeat: "fit" }} gap={5}>
+                  <MetricCard
+                    label="Active notifications (30d)"
+                    value={String(metrics.active.value)}
+                    delta={metrics.active.delta}
+                    tone="alert"
+                  />
+                  <MetricCard
+                    label={activeProfile ? activeProfile.sentinelLabel : "Active sentinel sites"}
+                    value={String(metrics.rodents.value)}
+                    delta={metrics.rodents.delta}
+                    tone="warning"
+                    invertDelta
+                  />
+                  <MetricCard
+                    label="YTD confirmed (UTC)"
+                    windowLabel="last 30d vs prior 30d"
+                    value={String(metrics.ytd.value)}
+                    delta={metrics.ytd.delta}
+                    tone="info"
+                  />
+                  <MetricCard
+                    label="Pending (30d)"
+                    value={String(metrics.pending.value)}
+                    delta={metrics.pending.delta}
+                    tone="teal"
+                  />
+                </Grid>
+              )}
+            </Card>
+          )}
 
           <Grid columns={{ minWidth: 340, max: 2, repeat: "fit" }} gap={4} align="start">
             <Card padding={5}>
@@ -237,8 +244,8 @@ function DashboardPage() {
                     <Heading level={2}>Epidemic Curve</Heading>
                     <Text type="supporting">
                       {effectiveGroupBy === "pathogen"
-                        ? "Case onset trajectory grouped by monitored pathogen"
-                        : `Case onset counts by corridor${activeProfile ? ` · ${activeProfile.shortName}` : ""}`}
+                        ? "Report dates (UTC) grouped by monitored pathogen"
+                        : `Report counts (UTC) by corridor${activeProfile ? ` · ${activeProfile.shortName}` : ""}`}
                     </Text>
                   </VStack>
                   <HStack gap={2} align="center" wrap="wrap">

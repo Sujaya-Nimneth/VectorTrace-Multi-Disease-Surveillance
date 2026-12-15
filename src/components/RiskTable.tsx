@@ -26,7 +26,7 @@ import { useDiseaseFilter } from "@/hooks/use-disease-filter";
 import { useNow } from "@/hooks/use-now";
 import { REGIONS } from "@/lib/mock-data";
 import { buildCsv, downloadCsv } from "@/lib/csv";
-import { DAY_MS } from "@/lib/time";
+import { inReportWindow } from "@/lib/time";
 import { QueryError } from "./QueryError";
 
 type SortKey = "region" | "pop" | "total" | "confirmed" | "rate";
@@ -47,12 +47,13 @@ export function RiskTable() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
   const rows = useMemo(() => {
-    const cutoff = now - windowDays * DAY_MS;
     const regions =
       regionFilter === "all" ? REGIONS : REGIONS.filter((r) => r.name === regionFilter);
     return regions
       .map((r) => {
-        const cases = CASES.filter((c) => c.region === r.name && +new Date(c.date) >= cutoff);
+        const cases = CASES.filter(
+          (c) => c.region === r.name && inReportWindow(c.date, windowDays, now),
+        );
         const total = cases.length;
         const confirmed = cases.filter((c) => c.status === "Confirmed").length;
         const rate = r.pop > 0 ? (total / r.pop) * 100_000 : 0;
@@ -113,7 +114,7 @@ export function RiskTable() {
         size="sm"
         startContent={
           <SegmentedControl
-            label="Risk calculation window"
+            label="Risk calculation window (UTC)"
             size="sm"
             value={String(windowDays)}
             onChange={(val) => setWindowDays(Number(val))}
@@ -137,6 +138,7 @@ export function RiskTable() {
             />
             <Button
               label="Export CSV"
+              isDisabled={loading}
               variant="secondary"
               size="sm"
               icon={<Icon icon={Download} size="sm" />}

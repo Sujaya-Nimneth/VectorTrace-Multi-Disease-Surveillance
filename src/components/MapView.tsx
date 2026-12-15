@@ -36,7 +36,7 @@ import { useDiseaseFilter } from "@/hooks/use-disease-filter";
 import { useNow } from "@/hooks/use-now";
 import { getDiseaseProfile, type SentinelType } from "@/lib/diseases";
 import { REGIONS, type Case, type RodentSite } from "@/lib/mock-data";
-import { DAY_MS } from "@/lib/time";
+import { inReportWindow } from "@/lib/time";
 import { getMapTileConfig } from "@/lib/map-config";
 import { isPlottable } from "@/lib/geo";
 import { QueryError } from "@/components/QueryError";
@@ -248,24 +248,22 @@ export function MapView() {
     [rodents, search.site],
   );
 
-  const cutoff = now - days * DAY_MS;
-
   const visibleCases = useMemo(() => {
     return cases.filter((c): c is PlottedCase => {
       if (!isPlottable(c)) return false;
-      if (+new Date(c.date) < cutoff) return false;
+      if (!inReportWindow(c.date, days, now)) return false;
       if (selectedRegion !== "all" && c.region !== selectedRegion) return false;
       return true;
     });
-  }, [cases, cutoff, selectedRegion]);
+  }, [cases, days, now, selectedRegion]);
 
   const visibleRodents = useMemo(() => {
     return rodents.filter((r) => {
-      if (!isPlottable(r)) return false;
+      if (!isPlottable(r) || !inReportWindow(r.date, days, now)) return false;
       if (selectedRegion !== "all" && r.region !== selectedRegion) return false;
       return true;
     });
-  }, [rodents, selectedRegion]);
+  }, [rodents, selectedRegion, days, now]);
 
   const heatPoints = useMemo<[number, number, number][]>(() => {
     const casePts: [number, number, number][] = visibleCases.map((c) => [
@@ -369,7 +367,7 @@ export function MapView() {
           <HStack gap={3} align="center" wrap="wrap">
             <Heading level={1}>Geospatial Tracker</Heading>
             <SegmentedControl
-              label="Date window"
+              label="Date window (UTC)"
               size="sm"
               value={String(days)}
               onChange={(v) => setDays(Number(v) as 7 | 30 | 90)}
@@ -525,7 +523,7 @@ export function MapView() {
           <VStack gap={4}>
             <DrawerHeader
               title={selectedCase.id}
-              subtitle={`${selectedCase.region} · Onset ${selectedCase.date}`}
+              subtitle={`${selectedCase.region} · Reported ${selectedCase.date}`}
               onOpenChange={handleDrawerOpenChange}
               hasDivider
             />
@@ -539,7 +537,7 @@ export function MapView() {
             <MetadataList columns={2} title="Patient & exposure">
               <MetadataListItem label="Pathogen">{selectedProfile.name}</MetadataListItem>
               <MetadataListItem label="Syndrome">{selectedCase.syndrome}</MetadataListItem>
-              <MetadataListItem label="Onset date">{selectedCase.date}</MetadataListItem>
+              <MetadataListItem label="Report date (UTC)">{selectedCase.date}</MetadataListItem>
               <MetadataListItem label="Age / Sex">
                 {selectedCase.age != null ? `${selectedCase.age}y` : "Unknown"} ·{" "}
                 {selectedCase.sex ?? "—"}

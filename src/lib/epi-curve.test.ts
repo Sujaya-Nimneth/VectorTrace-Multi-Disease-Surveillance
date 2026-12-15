@@ -56,3 +56,14 @@ describe("buildEpidemicCurveBuckets", () => {
     expect(mpoxTotal).toBe(1);
   });
 });
+
+it("uses UTC calendar dates across midnight and the new year", () => {
+  const rows = buildEpidemicCurveBuckets(
+    [{ region: "Cuyo", date: "2026-12-31T23:55:00Z" }],
+    7,
+    REGIONS,
+    new Date("2027-01-01T00:05:00Z"),
+  );
+  expect(rows.at(-2)).toMatchObject({ date: "12/31", Cuyo: 1 });
+  expect(rows.at(-1)).toMatchObject({ date: "1/1", Cuyo: 0 });
+});
