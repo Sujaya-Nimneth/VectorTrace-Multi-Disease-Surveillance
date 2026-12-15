@@ -90,7 +90,7 @@ async function fetchWikiAttentionZ(articles: string[]): Promise<number> {
       const res = await fetch(url, {
         headers: { "User-Agent": "VectorTrace-Surveillance/1.0" },
       });
-      if (!res.ok) continue;
+      if (!res.ok) throw new Error("Pageview provider unavailable");
       const json = await res.json();
       for (const item of json?.items ?? []) {
         const key = String(item.timestamp ?? "").slice(0, 8);
@@ -98,14 +98,14 @@ async function fetchWikiAttentionZ(articles: string[]): Promise<number> {
         dailyTotals.set(key, (dailyTotals.get(key) ?? 0) + Number(item.views ?? 0));
       }
     } catch {
-      // Skip failing article without aborting the batch
+      throw new Error("Incomplete pageview response");
     }
   }
 
   const ordered = Array.from(dailyTotals.entries())
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([, views]) => views);
-  if (ordered.length < 10) return 0;
+  if (ordered.length < 10) throw new Error("Insufficient pageview history");
   const baseline = ordered.slice(0, -3);
   const recent = ordered.slice(-3);
   const mean = baseline.reduce((s, v) => s + v, 0) / baseline.length;
@@ -121,10 +121,12 @@ async function fetchClimateSuitability(lat: number, lng: number, slug: string): 
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&daily=temperature_2m_mean,precipitation_sum&past_days=14&forecast_days=1&timezone=UTC`;
     const res = await fetch(url);
-    if (!res.ok) return 50;
+    if (!res.ok) throw new Error("Weather provider unavailable");
     const json = await res.json();
     const temps: number[] = json?.daily?.temperature_2m_mean ?? [];
     const precip: number[] = json?.daily?.precipitation_sum ?? [];
+    if (!temps.length || !precip.length || ![...temps, ...precip].every(Number.isFinite))
+      throw new Error("Missing weather observations");
     const avgTemp = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : 18;
     const totalPrecip = precip.reduce((a, b) => a + b, 0);
 
@@ -144,7 +146,7 @@ async function fetchClimateSuitability(lat: number, lng: number, slug: string): 
     }
     return 50;
   } catch {
-    return 50;
+    throw new Error("Incomplete weather response");
   }
 }
 
@@ -208,6 +210,7 @@ function computeRollingAbnormalReturns(
 Deno.serve(async (req) => {
   const startedAt = new Date();
   let recordsIngested = 0;
+  let stage = "configuration";
   let supabase: ReturnType<typeof createClient> | null = null;
 
   try {
@@ -224,11 +227,15 @@ Deno.serve(async (req) => {
     }
     supabase = createClient(supabaseUrl, supabaseKey);
 
-    const [{ data: tickers }, { data: mappings }] = await Promise.all([
-      supabase.from("pharma_tickers").select("ticker"),
-      supabase.from("disease_ticker_mappings").select("disease_slug, ticker, weight"),
-    ]);
+    const [{ data: tickers, error: tickerError }, { data: mappings, error: mappingError }] =
+      await Promise.all([
+        supabase.from("pharma_tickers").select("ticker"),
+        supabase.from("disease_ticker_mappings").select("disease_slug, ticker, weight"),
+      ]);
 
+    if (tickerError || mappingError || !tickers?.length || !mappings?.length)
+      throw new Error("Missing basket configuration");
+    stage = "market history";
     const tickerList = (tickers ?? []).map((t: { ticker: string }) => t.ticker);
     const barsByTicker = new Map<string, OhlcvPoint[]>();
 
@@ -241,6 +248,7 @@ Deno.serve(async (req) => {
       }
     }
 
+    if (barsByTicker.size !== tickerList.length) throw new Error("Incomplete market history");
     const spyBars = barsByTicker.get("SPY") ?? [];
     const xbiBars = barsByTicker.get("XBI") ?? [];
     const spyRets = computeReturns(spyBars.map((b) => b.close));
@@ -270,6 +278,7 @@ Deno.serve(async (req) => {
       }
     }
 
+    stage = "bar write";
     if (upsertBars.length > 0) {
       const { error: barErr } = await supabase
         .from("market_daily_bars")
@@ -302,6 +311,8 @@ Deno.serve(async (req) => {
       const normCar = weightSum > 0 ? weightedCar / weightSum : 0;
       const normVolZ = weightSum > 0 ? weightedVolZ / weightSum : 0;
       const pharmaZ = Number((0.6 * (normCar / 0.03) + 0.4 * normVolZ).toFixed(3));
+      stage = "source readings";
+      if (!weightSum) throw new Error("Missing mapping");
       const wikiZ = await fetchWikiAttentionZ(articles);
 
       const sigmoid = (z: number) => (1 / (1 + Math.exp(-(z - 0.35)))) * 100;
@@ -343,6 +354,7 @@ Deno.serve(async (req) => {
         divergenceAlerts.push({
           disease_slug: slug,
           signal_source: "market_divergence",
+          event_key: `market:${slug}:${today}`,
           level: pharmaZ >= 2.8 ? "critical" : "warning",
           title: `Market divergence: ${slug.toUpperCase()} pharma basket Z=${pharmaZ.toFixed(2)}σ leads reporting`,
           region: CORRIDOR_COORDS[0].name,
@@ -350,6 +362,7 @@ Deno.serve(async (req) => {
       }
     }
 
+    stage = "signal write";
     if (nowcastRows.length > 0) {
       const { error: ncErr } = await supabase
         .from("disease_nowcast_signals")
@@ -358,12 +371,16 @@ Deno.serve(async (req) => {
       recordsIngested += nowcastRows.length;
     }
 
+    stage = "alert write";
     if (divergenceAlerts.length > 0) {
-      const { error: alErr } = await supabase.from("hanta_alerts").insert(divergenceAlerts);
-      if (alErr) console.error("Failed to insert market divergence alerts", alErr);
+      const { error: alErr } = await supabase
+        .from("hanta_alerts")
+        .upsert(divergenceAlerts, { onConflict: "event_key" });
+      if (alErr) throw alErr;
     }
 
-    await supabase.from("infra_ingest_runs").insert({
+    stage = "run log";
+    const { error: runError } = await supabase.from("infra_ingest_runs").insert({
       source: INGEST_SOURCE,
       status: "success",
       started_at: startedAt.toISOString(),
@@ -372,6 +389,7 @@ Deno.serve(async (req) => {
       error_message: null,
     });
 
+    if (runError) throw runError;
     return Response.json({
       ok: true,
       tickersProcessed: barsByTicker.size,
@@ -382,14 +400,15 @@ Deno.serve(async (req) => {
     console.error(e);
     if (supabase) {
       try {
-        await supabase.from("infra_ingest_runs").insert({
+        const { error } = await supabase.from("infra_ingest_runs").insert({
           source: INGEST_SOURCE,
           status: "failed",
           started_at: startedAt.toISOString(),
           finished_at: new Date().toISOString(),
           records_ingested: recordsIngested,
-          error_message: (e as Error).message,
+          error_message: `${recordsIngested ? "Partial write · " : ""}${stage}: ${(e as Error).message}`,
         });
+        if (error) throw error;
       } catch (logError) {
         console.error("Failed to record ingest run", logError);
       }

@@ -126,6 +126,7 @@ export type Database = {
           id: string;
           level: Database["public"]["Enums"]["alert_level"];
           region: string;
+          event_key: string | null;
           signal_source: string;
           title: string;
         };
@@ -135,6 +136,7 @@ export type Database = {
           id?: string;
           level?: Database["public"]["Enums"]["alert_level"];
           region: string;
+          event_key?: string | null;
           signal_source?: string;
           title: string;
         };
@@ -144,6 +146,7 @@ export type Database = {
           id?: string;
           level?: Database["public"]["Enums"]["alert_level"];
           region?: string;
+          event_key?: string | null;
           signal_source?: string;
           title?: string;
         };
