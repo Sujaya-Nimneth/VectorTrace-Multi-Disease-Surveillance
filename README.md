@@ -204,7 +204,7 @@ docker compose --profile scheduler up   # opt-in Docker scheduler (pg_cron is th
 
 ## CI/CD
 
-GitHub Actions checks formatting, lint, types, tests with coverage, Worker output, Astryx, Edge Function types, migration contracts and Docker browser smoke tests on pull requests and pushes to main. **Cloudflare Workers Builds** owns production deployment from `main` with the deploy command `npx cf deploy`, so no Cloudflare credentials are stored in GitHub. Under **Settings → Builds → Previews Base**, use `npm run build` followed by `npx cf previews deploy`. The build writes `.cloudflare/output`, which `wrangler preview` rejects.
+GitHub Actions checks formatting, lint, types, tests with coverage, Worker output, Astryx, Edge Function types, migration contracts and Docker browser smoke tests on pull requests and pushes to main. **Cloudflare Workers Builds** owns production deployment from `main` with the deploy command `npx cf deploy`, so no Cloudflare credentials are stored in GitHub. Under **Settings → Builds → Previews Base**, use `npm run build` followed by `npx cf previews deploy`. For existing previews, select the branch (for example, `testing-main`) in the environment selector and verify **Settings → Builds → Preview command** separately. Existing branches can retain their previous command after the base changes. The build writes `.cloudflare/output`, which `wrangler preview` rejects.
 
 Configure production environment variables in Cloudflare and optional build-time `VITE_*` values in GitHub.
 
