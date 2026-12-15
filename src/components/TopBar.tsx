@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
@@ -424,7 +425,7 @@ export function TopBar() {
                     icon: LogOut,
                     variant: "destructive",
                     onClick: () => {
-                      void signOut();
+                      void signOut().catch(() => toast.error("Sign-out failed. Please retry."));
                     },
                   },
                 ]}

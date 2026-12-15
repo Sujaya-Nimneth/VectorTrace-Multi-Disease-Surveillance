@@ -270,6 +270,7 @@ export function useMarketBars(enabled = true) {
     queryFn: fetchMarketBars,
     enabled,
     staleTime: 120_000,
+    refetchInterval: isDemoMode() ? false : 300_000,
   });
 }
 
@@ -280,12 +281,14 @@ export function useAllDiseaseNowcasts(enabled = true) {
     queryKey: ["disease_nowcast_signals"],
     queryFn: fetchStoredNowcasts,
     staleTime: 120_000,
+    refetchInterval: isDemoMode() ? false : 300_000,
     enabled,
   });
   const config = useQuery({
     queryKey: ["disease_ticker_mappings"],
     queryFn: fetchBasketMappings,
     staleTime: 300_000,
+    refetchInterval: isDemoMode() ? false : 300_000,
     enabled,
   });
   const loading = cases.loading || bars.isPending || stored.isPending || config.isPending;

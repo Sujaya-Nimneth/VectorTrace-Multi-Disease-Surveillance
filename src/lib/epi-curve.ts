@@ -1,3 +1,4 @@
+import { utcDay } from "./time";
 import type { Case } from "@/lib/mock-data";
 
 export type BucketRow = {
@@ -6,7 +7,6 @@ export type BucketRow = {
   [series: string]: string | number | undefined;
 };
 
-import { utcDay } from "./time";
 export { DAY_MS } from "./time";
 
 const bucketKey = (now: Date, offsetDays: number): string => {

@@ -21,8 +21,10 @@ export function saveDraft(owner: string, id: string, form: IntakeForm) {
 export function readDraft(owner: string) {
   try {
     const data = draftSchema.parse(JSON.parse(sessionStorage.getItem(key(owner)) ?? "null"));
-    if (data.owner !== owner || data.savedAt > Date.now() || Date.now() - data.savedAt >= DAY_MS)
+    if (data.owner !== owner || data.savedAt > Date.now() || Date.now() - data.savedAt >= DAY_MS) {
+      clearDraft(owner);
       return null;
+    }
     const check = intakeSchema.safeParse({ ...data.form, lat: "1", lng: "1", age: "" });
     return check.success ? data : null;
   } catch {

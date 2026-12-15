@@ -1,5 +1,6 @@
+import { DISEASES } from "./diseases";
 import { describe, expect, it } from "vitest";
-import { intakeSchema, DEFAULT_INTAKE_FORM } from "./intake-schema";
+import { newIntake, intakeSchema, DEFAULT_INTAKE_FORM } from "./intake-schema";
 
 describe("intakeSchema", () => {
   it("accepts the default form", () => {
@@ -99,8 +100,6 @@ describe("intakeSchema", () => {
   });
 });
 
-import { DISEASES } from "./diseases";
-import { newIntake } from "./intake-schema";
 it.each(DISEASES)("initializes $slug with no observations", ({ slug }) => {
   const initial = newIntake(slug);
   expect(initial.symptoms).toEqual([]);

@@ -195,6 +195,12 @@ function IntakeFormPage({ owner }: { owner: string }) {
       const value = parsed.data;
       const profile = getDiseaseProfile(value.diseaseSlug);
       const case_id = profile.casePrefix + "-" + id();
+      // Keep the id stable if the connection drops or the tab reloads mid-request.
+      try {
+        storeDraft(owner, id(), form);
+      } catch {
+        /* The in-memory id still protects retries. */
+      }
       const payload = {
         case_id,
         disease_slug: value.diseaseSlug,
@@ -231,7 +237,7 @@ function IntakeFormPage({ owner }: { owner: string }) {
       clearDraft(owner);
       void queryClient.invalidateQueries({ queryKey: ["hanta_cases"] });
       toast.success(`Case ${case_id} (${profile.shortName}) submitted to surveillance registry`);
-      void navigate({ to: "/dashboard" });
+      void navigate({ to: "/dashboard", search: { disease: value.diseaseSlug } });
     } catch (e: unknown) {
       try {
         storeDraft(owner, id(), form);

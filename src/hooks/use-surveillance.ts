@@ -87,10 +87,9 @@ const mapAlert = (r: DbAlert): Alert => {
   };
 };
 
-async function fetchCases(): Promise<Case[]> {
+async function fetchCases(authenticated: boolean): Promise<Case[]> {
   if (isDemoMode()) return MOCK_CASES;
-  const { data: sessionData } = await supabase.auth.getSession();
-  const table = sessionData.session ? "hanta_cases" : "hanta_cases_public";
+  const table = authenticated ? "hanta_cases" : "hanta_cases_public";
   const since = sinceDays(140);
   const rows = await readPages<DbCase>(
     (from, to) =>
@@ -185,7 +184,7 @@ export function useCases(diseaseFilter: DiseaseFilter = "all") {
 
   const { data, isPending, error, refetch } = useQuery({
     queryKey: ["hanta_cases", user?.id ?? "public"],
-    queryFn: fetchCases,
+    queryFn: () => fetchCases(Boolean(user)),
     staleTime: 60_000,
     refetchInterval: isDemoMode() ? false : 60_000,
   });
