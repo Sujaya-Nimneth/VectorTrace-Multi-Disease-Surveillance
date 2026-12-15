@@ -90,7 +90,7 @@
 | Visualization | Recharts (epidemic curves, nowcast trajectory, lead-lag correlogram, SLO), Leaflet + heat         |
 | Backend       | Supabase Postgres with RLS, Edge Functions (Deno), pg_cron                                        |
 | Signals       | Yahoo Finance daily OHLCV, Wikimedia Pageviews API, Open-Meteo weather, WHO DON (Firecrawl)       |
-| Infra         | Cloudflare Workers (wrangler), Docker + Nginx (self-host parity), GitHub Actions                  |
+| Infra         | Cloudflare Workers (cf CLI), Docker + Nginx (self-host parity), GitHub Actions                    |
 
 ## Quick start
 
@@ -204,7 +204,9 @@ docker compose --profile scheduler up   # opt-in Docker scheduler (pg_cron is th
 
 ## CI/CD
 
-GitHub Actions checks formatting, lint, types, tests with coverage, Worker output, Astryx, Edge Function types, migration contracts and Docker browser smoke tests on pull requests and pushes to main. **Cloudflare Workers Builds** owns production deployment from `main` with the deploy command `npx cf deploy`, so no Cloudflare credentials are stored in GitHub. Configure production environment variables in Cloudflare and optional build-time `VITE_*` values in GitHub.
+GitHub Actions checks formatting, lint, types, tests with coverage, Worker output, Astryx, Edge Function types, migration contracts and Docker browser smoke tests on pull requests and pushes to main. **Cloudflare Workers Builds** owns production deployment from `main` with the deploy command `npx cf deploy`, so no Cloudflare credentials are stored in GitHub. Under **Settings → Builds → Previews Base**, use `npm run build` followed by `npx cf previews deploy`. The build writes `.cloudflare/output`, which `wrangler preview` rejects.
+
+Configure production environment variables in Cloudflare and optional build-time `VITE_*` values in GitHub.
 
 ## Roadmap
 
