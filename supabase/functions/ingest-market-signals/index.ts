@@ -207,11 +207,13 @@ function computeRollingAbnormalReturns(
   return rows;
 }
 
+const databaseClient = (url: string, key: string) => createClient(url, key);
+
 Deno.serve(async (req) => {
   const startedAt = new Date();
   let recordsIngested = 0;
   let stage = "configuration";
-  let supabase: ReturnType<typeof createClient> | null = null;
+  let supabase: ReturnType<typeof databaseClient> | null = null;
 
   try {
     if (!(await authorize(req))) {
@@ -225,7 +227,7 @@ Deno.serve(async (req) => {
         status: 500,
       });
     }
-    supabase = createClient(supabaseUrl, supabaseKey);
+    supabase = databaseClient(supabaseUrl, supabaseKey);
 
     const [{ data: tickers, error: tickerError }, { data: mappings, error: mappingError }] =
       await Promise.all([
