@@ -87,6 +87,10 @@ jobs:
         run: |
           docker compose up -d --build --wait --wait-timeout 90
           sh scripts/smoke-selfhost.sh
+      - name: Check demo hydration, keyboard navigation and mobile filters
+        run: |
+          npm ci --ignore-scripts --no-audit
+          node scripts/smoke-browser.mjs
       - name: Smoke test configured server with dummy public settings
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
