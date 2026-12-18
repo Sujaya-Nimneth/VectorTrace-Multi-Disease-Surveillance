@@ -15,7 +15,7 @@ export type NowcastTrajectoryPoint = {
   isForecast: boolean;
 };
 
-export type SignalAttribution = {
+type SignalAttribution = {
   pharmaAlphaScore: number;
   volumeAnomalyScore: number;
   wikiAttentionScore: number;
@@ -63,7 +63,7 @@ export function computeDailyReturns(closes: number[]): number[] {
  * Fits 2-factor OLS regression y = alpha + beta1*x1 + beta2*x2 via 3x3 normal
  * equations with tiny ridge regularization for numerical stability.
  */
-export function solveLinearRegression2Factor(
+function solveLinearRegression2Factor(
   y: number[],
   x1: number[],
   x2: number[],

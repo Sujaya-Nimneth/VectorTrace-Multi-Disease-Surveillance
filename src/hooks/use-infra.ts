@@ -27,7 +27,7 @@ export type LogEntry = {
   msg: string;
 };
 
-export type InfraSnapshot = {
+type InfraSnapshot = {
   cron: {
     successRate: number;
     successCount: number;

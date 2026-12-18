@@ -6,9 +6,9 @@ export type SentinelType =
 export type SectorRole =
   "vaccine" | "antiviral" | "diagnostics" | "consumables" | "vector_control" | "benchmark";
 
-export type DiseaseCategory = "zoonotic" | "vector_borne" | "respiratory" | "waterborne";
+type DiseaseCategory = "zoonotic" | "vector_borne" | "respiratory" | "waterborne";
 
-export type TokenColor =
+type TokenColor =
   | "default"
   | "red"
   | "orange"
@@ -21,7 +21,7 @@ export type TokenColor =
   | "pink"
   | "gray";
 
-export type SyndromeSpec = {
+type SyndromeSpec = {
   code: string;
   label: string;
   description: string;
@@ -569,14 +569,3 @@ export const DISEASE_TICKER_MAPPINGS: DiseaseTickerMappingMeta[] = [
     rationale: "i-STAT point-of-care electrolyte monitoring in severe dehydration.",
   },
 ];
-
-export function getTickersForDisease(diseaseSlug: DiseaseSlug): Array<
-  DiseaseTickerMappingMeta & {
-    meta: PharmaTickerMeta;
-  }
-> {
-  return DISEASE_TICKER_MAPPINGS.filter((m) => m.diseaseSlug === diseaseSlug).map((m) => ({
-    ...m,
-    meta: PHARMA_TICKER_BY_SYMBOL[m.ticker],
-  }));
-}

@@ -209,8 +209,6 @@ export function useRodents(diseaseFilter: DiseaseFilter = "all") {
   return { data: filtered, allSites: data ?? [], loading: isPending, error, refetch };
 }
 
-export const useSentinels = useRodents;
-
 export function useAlerts(diseaseFilter: DiseaseFilter = "all") {
   useRealtime("hanta_alerts");
 

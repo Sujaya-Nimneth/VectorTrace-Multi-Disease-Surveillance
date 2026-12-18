@@ -8,7 +8,7 @@ function serverEnv(): EnvLike {
   return typeof process !== "undefined" && process.env ? (process.env as EnvLike) : {};
 }
 
-export type DemoModeEnv = {
+type DemoModeEnv = {
   VITE_DEMO_MODE?: string;
   VITE_SUPABASE_URL?: string;
   VITE_SUPABASE_PUBLISHABLE_KEY?: string;

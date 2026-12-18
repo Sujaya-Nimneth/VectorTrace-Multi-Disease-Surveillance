@@ -27,8 +27,6 @@ export type RodentSite = {
   species: string;
 };
 
-export type SentinelSite = RodentSite;
-
 export type Alert = {
   id: string;
   diseaseSlug?: DiseaseSlug;

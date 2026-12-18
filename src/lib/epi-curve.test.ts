@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildEpidemicCurveBuckets, buildPathogenCurveBuckets, DAY_MS } from "./epi-curve";
+import { buildEpidemicCurveBuckets, buildPathogenCurveBuckets } from "./epi-curve";
+import { DAY_MS } from "./time";
 
 const REGIONS = ["Pampa", "Cuyo"];
 const now = new Date("2026-10-24T12:00:00Z");
