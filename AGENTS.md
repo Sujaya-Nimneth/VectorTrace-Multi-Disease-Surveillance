@@ -1,35 +1,25 @@
 # AGENTS.md
 
-Project-specific guidance for AI coding agents.
+## Commands
+
+- `npm run dev` — local Vite dev server (runs in demo mode when Supabase env vars are unset or `VITE_DEMO_MODE=true`)
+- `npm run format:check` · `npm run lint` · `npm run typecheck` · `npm run test` · `npm run deadcode`
+- `npm run build` — Cloudflare Workers build (`.cloudflare/output/`) · `npm run check:astryx` — Astryx build check
+- `npm run build:selfhost` — Node SSR build (`dist/`) · `sh scripts/test-migrations.sh` — migration delta test (Docker)
+
+## Gotchas
+
+- `supabase/migrations/` is additive-only; never edit applied migrations.
+- Deployments use `npx cf deploy` (`cloudflare.config.ts`), not `wrangler`.
+- Themes go through `npx astryx theme add <slug>` (`theme eject <slug>` only to fork); see `npx astryx help` for CLI docs.
 
 <!-- ASTRYX:START -->
-Astryx v0.7.14 · 174 components
-CLI: run every command as `npx astryx <cmd>` (shown below as `astryx ...`).
 
-SETUP (once, in app entry e.g. main.tsx) — without these, components render unstyled:
-  import "@astryxdesign/core/reset.css";
-  import "@astryxdesign/core/astryx.css";
+## UI (Astryx)
 
-WORKFLOW — start every page from a template, never from scratch:
-1. `astryx build "<idea>"` — names the template to scaffold from and the parts it lacks.
-2. `astryx template <name> <path>` — scaffold it; keep its frame, gap and padding; replace the content.
-3. `astryx template <Block>` for parts it lacks; `astryx component <Name>` to read props before using one.
-Changing an existing page? Keep it: skip step 2 and add blocks/components inside its sections.
-Before you deliver a build, run `astryx doctor --built <dir>`; don't deliver it if it fails.
+- New pages: scaffold via `npx astryx build "<idea>"` then `npx astryx template <name> <path>` (keep frame, gap, padding); on existing pages, add blocks inside existing sections. Read `npx astryx docs layout` before changing a template frame.
+- Run `npx astryx component <Name>` to inspect props before using a component.
+- Dense data = rows (`Table`, `List`/`Item`), not `Card`-wrapped lists. `Badge` = counts only.
+- Style with component props first, then token-backed Tailwind utilities. (Raw `<div>`/`<span>`, `style={{...}}`, ad-hoc `.css` imports, `:root`/`@apply`, and arbitrary hex/px values are enforced by ESLint, `design-system.test.ts`, and `check:astryx`.)
 
-RULES:
-- No <div> — components handle all layout and spacing.
-- Read `astryx docs layout` before changing a template's frame.
-- Dense data = rows (Table, List/Item), not Card-wrapped lists. Badge = counts only.
-- Style with component props first, then Tailwind utilities backed by tokens. No raw hex/px.
-- Palettes and custom colors go through the theme, never :root overrides. Run `astryx theme add <slug>` to import; `theme eject <slug>` only forks source. See `astryx docs theme`.
-- SELF-CHECK: re-read the file; replace any style={{…}}, raw <div>/<span>, imported .css/@apply, or hardcoded/arbitrary value (bg-[#fff], p-[13px]) with the component or a token-backed utility.
-
-`astryx help` lists every command. Key ones beyond the workflow:
-  search "<query>"   find any component / hook / doc / template
-  discover <words>   integrations you could add
-  docs <topic>       getting-started, principles, tokens, theme … (`astryx docs` lists all)
-  docs cli           commands and API reference
-  docs authoring     build an integration package, and every field it holds
-  upgrade --from <old version> --apply   run after a dependency bump
 <!-- ASTRYX:END -->
