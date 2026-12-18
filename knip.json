@@ -1,0 +1,6 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": ["cloudflare.config.ts", "scripts/serve.mjs", "scripts/infra-runner.mjs"],
+  "project": ["src/**/*.{ts,tsx,css}", "scripts/*.mjs"],
+  "ignore": ["src/astryx-themes.ts", "src/integrations/supabase/types.ts"]
+}
