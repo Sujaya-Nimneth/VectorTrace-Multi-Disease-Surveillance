@@ -121,7 +121,7 @@ function generateIsoDates(days: number): string[] {
   return out;
 }
 
-export const MOCK_MARKET_DATES = generateIsoDates(TOTAL_DAYS);
+const MOCK_MARKET_DATES = generateIsoDates(TOTAL_DAYS);
 
 export const MOCK_MARKET_BARS: MarketDailyBar[] = (() => {
   const spyCloses: number[] = [];

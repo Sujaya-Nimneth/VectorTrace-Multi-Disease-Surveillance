@@ -19,13 +19,6 @@ function onSystemChange() {
   }
 }
 
-/** Resolve the effective theme: stored choice, else system preference. */
-export function resolveTheme(): Theme {
-  const stored = getStoredTheme();
-  if (stored) return stored;
-  return systemTheme();
-}
-
 function systemTheme(): Theme {
   return typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches
     ? "dark"
@@ -41,7 +34,7 @@ function getStoredTheme(): Theme | null {
   }
 }
 
-export function applyTheme(theme: Theme) {
+function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
   document.documentElement.style.colorScheme = theme;
 }

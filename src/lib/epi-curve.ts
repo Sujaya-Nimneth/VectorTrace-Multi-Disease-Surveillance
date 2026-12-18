@@ -7,8 +7,6 @@ export type BucketRow = {
   [series: string]: string | number | undefined;
 };
 
-export { DAY_MS } from "./time";
-
 const bucketKey = (now: Date, offsetDays: number): string => {
   const d = new Date(now);
   d.setUTCDate(d.getUTCDate() - offsetDays);
@@ -20,7 +18,7 @@ const bucketKey = (now: Date, offsetDays: number): string => {
  * series key selector (`region` or `diseaseSlug`) and adds a 3-point moving
  * average `trend` line.
  */
-export function buildGroupedCurveBuckets<T extends Pick<Case, "date">>(
+function buildGroupedCurveBuckets<T extends Pick<Case, "date">>(
   cases: T[],
   days: 7 | 30 | 90,
   seriesKeys: string[],

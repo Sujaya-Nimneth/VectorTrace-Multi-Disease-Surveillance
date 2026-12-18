@@ -2,7 +2,6 @@
 
 @import "tailwindcss" source(none);
 @source "../src";
-@import "tw-animate-css";
 @import "leaflet/dist/leaflet.css";
 
 @import "@astryxdesign/core/reset.css";
@@ -11,40 +10,7 @@
 @import "@astryxdesign/core/tailwind-theme.css";
 
 @theme inline {
-  --color-background: var(--color-background-body);
-  --color-foreground: var(--color-text-primary);
-  --color-card-foreground: var(--color-text-primary);
-  --color-popover-foreground: var(--color-text-primary);
-  --color-primary-foreground: var(--color-text-inverted);
-  --color-secondary-foreground: var(--color-text-primary);
-  --color-muted-foreground: var(--color-text-secondary);
-  --color-accent-foreground: var(--color-text-primary);
-  --color-destructive: var(--color-data-red-4);
-  --color-destructive-foreground: var(--color-text-inverted);
-  --color-input: var(--color-border);
-  --color-ring: var(--color-accent);
-  --color-teal: var(--color-data-teal-4);
-  --color-teal-foreground: var(--color-text-inverted);
-  --color-alert: var(--color-data-red-4);
-  --color-alert-foreground: var(--color-text-inverted);
-  --color-warning: var(--color-data-orange-4);
-  --color-warning-foreground: var(--color-text-primary);
-  --color-success: var(--color-data-shamrock-4);
-  --color-success-foreground: var(--color-text-inverted);
-  --color-info: var(--color-data-blue-4);
-  --color-info-foreground: var(--color-text-inverted);
   --color-map-canvas: var(--color-background-surface);
-  --color-map-panel: var(--color-background-card);
-  --color-map-rodent: var(--color-data-purple-4);
-  --color-terminal-bg: var(--color-background-card);
-  --color-terminal-header: var(--color-background-muted);
-  --color-terminal: var(--color-data-shamrock-4);
-  --color-terminal-dim: var(--color-text-secondary);
-  --color-chart-1: var(--color-data-red-4);
-  --color-chart-2: var(--color-data-teal-4);
-  --color-chart-3: var(--color-data-blue-4);
-  --color-chart-4: var(--color-data-orange-4);
-  --color-chart-5: var(--color-data-shamrock-4);
 }
 
 @layer base {
